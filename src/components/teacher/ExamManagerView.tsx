@@ -39,11 +39,9 @@ export const ExamManagerView: React.FC<ExamManagerViewProps> = ({
       shuffleOptions: true,
       securityLevel: 'Maximum (Lockdown)',
       questionIds: questions.map(q => q.id),
-      status: 'Draft',
+      status: 'Published',
       examControlStatus: 'Waiting for Proctor',
-      examCode: 'NAIM' + Math.floor(1000 + Math.random() * 9000),
-      requiresApproval: true,
-      approvalPin: '8899',
+      examCode: 'NAIM',
     });
     setIsEditorOpen(true);
   };
@@ -70,11 +68,9 @@ export const ExamManagerView: React.FC<ExamManagerViewProps> = ({
       shuffleOptions: Boolean(editingExam.shuffleOptions),
       securityLevel: (editingExam.securityLevel as any) || 'Maximum (Lockdown)',
       questionIds: editingExam.questionIds || [],
-      status: (editingExam.status as any) || 'Draft',
+      status: (editingExam.status as any) || 'Published',
       examControlStatus: (editingExam.examControlStatus as any) || 'Waiting for Proctor',
-      examCode: editingExam.examCode || 'NAIM2026',
-      requiresApproval: editingExam.requiresApproval ?? true,
-      approvalPin: editingExam.approvalPin || '8899',
+      examCode: 'NAIM',
     });
 
     setIsEditorOpen(false);
@@ -89,7 +85,7 @@ export const ExamManagerView: React.FC<ExamManagerViewProps> = ({
   };
 
   const handleBroadcastEmail = (examTitle: string) => {
-    setBroadcastStatus(`Link ujian "${examTitle}" berhasil dikirim ke email seluruh peserta terdaftar!`);
+    setBroadcastStatus(`Link ujian "${examTitle}" berhasil dikirim ke seluruh peserta!`);
     setTimeout(() => setBroadcastStatus(''), 4000);
   };
 
@@ -100,7 +96,7 @@ export const ExamManagerView: React.FC<ExamManagerViewProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
         <div>
           <h2 className="text-xl font-bold text-slate-900">Manajemen Ujian & Kontrol Proktor</h2>
-          <p className="text-sm text-slate-500">Atur jadwal, tentukan waktu mulai ujian, dan bagikan link akses kepada peserta.</p>
+          <p className="text-sm text-slate-500">Buka/tutup sesi ujian, atur durasi, dan kelola gerbang mulai ujian peserta.</p>
         </div>
         <button
           onClick={handleOpenNew}
@@ -140,7 +136,7 @@ export const ExamManagerView: React.FC<ExamManagerViewProps> = ({
                         isStarted ? 'bg-indigo-600 text-white animate-pulse' : 'bg-amber-100 text-amber-800'
                       }`}>
                         {isStarted ? <Play className="w-3 h-3 fill-current mr-1" /> : <Pause className="w-3 h-3 mr-1" />}
-                        <span>{isStarted ? 'Ujian Berlangsung (Aktif)' : 'Menunggu Proktor (Waiting)'}</span>
+                        <span>{isStarted ? 'Ujian Dibuka (Active)' : 'Ujian Ditutup (Waiting)'}</span>
                       </span>
                     </div>
                     <h3 className="text-base font-bold text-slate-900">{exam.title}</h3>
@@ -201,22 +197,22 @@ export const ExamManagerView: React.FC<ExamManagerViewProps> = ({
 
               {/* Proctor Gate Start / Pause Control */}
               <div className="pt-4 mt-4 border-t border-slate-100 flex items-center justify-between">
-                <span className="text-xs text-slate-500">Kontrol Gerbang Ujian:</span>
+                <span className="text-xs font-bold text-slate-700">Kontrol Gerbang Proktor:</span>
                 {isStarted ? (
                   <button
                     onClick={() => onToggleExamControl(exam.id, 'Waiting for Proctor')}
                     className="flex items-center space-x-1.5 px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-bold shadow transition-all"
                   >
                     <Pause className="w-3.5 h-3.5" />
-                    <span>Tahan / Tutup Gerbang</span>
+                    <span>Tutup Ujian</span>
                   </button>
                 ) : (
                   <button
                     onClick={() => onToggleExamControl(exam.id, 'Active')}
-                    className="flex items-center space-x-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow transition-all animate-pulse"
+                    className="flex items-center space-x-1.5 px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow transition-all animate-pulse"
                   >
                     <Play className="w-3.5 h-3.5 fill-current" />
-                    <span>Mulai Ujian Sekarang (Start)</span>
+                    <span>Buka Ujian (Mulai)</span>
                   </button>
                 )}
               </div>
@@ -234,7 +230,7 @@ export const ExamManagerView: React.FC<ExamManagerViewProps> = ({
                 Tool Berbagi Link & Akses Ujian
               </span>
               <h3 className="text-lg font-bold text-slate-900 mt-2">{shareModalExam.title}</h3>
-              <p className="text-xs text-slate-500 mt-1">Salin tautan langsung atau kirimkan undangan ujian ke email peserta.</p>
+              <p className="text-xs text-slate-500 mt-1">Salin tautan langsung atau kirimkan undangan ujian ke peserta.</p>
             </div>
 
             <div className="space-y-3">
@@ -263,7 +259,7 @@ export const ExamManagerView: React.FC<ExamManagerViewProps> = ({
                   className="w-full flex items-center justify-center space-x-2 py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold shadow-md transition-all"
                 >
                   <Send className="w-4 h-4" />
-                  <span>Kirim Link Ujian ke Email Peserta (Broadcast)</span>
+                  <span>Kirim Link Ujian ke Seluruh Peserta (Broadcast)</span>
                 </button>
               </div>
             </div>
@@ -297,63 +293,8 @@ export const ExamManagerView: React.FC<ExamManagerViewProps> = ({
                   value={editingExam.title || ''}
                   onChange={e => setEditingExam({ ...editingExam, title: e.target.value })}
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  placeholder="Contoh: Ujian Akhir Semester Pemrograman Web"
                 />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Kode Ujian (Akses Peserta)</label>
-                <input
-                  type="text"
-                  required
-                  value={editingExam.examCode || ''}
-                  onChange={e => setEditingExam({ ...editingExam, examCode: e.target.value.toUpperCase() })}
-                  className="w-full px-3 py-2 bg-indigo-50 border border-indigo-200 rounded-xl text-sm font-bold text-indigo-900 font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  placeholder="Cth: NAIM2026"
-                />
-              </div>
-
-              <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-3">
-                <label className="block text-xs font-bold text-slate-800">Pengaturan Persetujuan Proktor (Waiting Room)</label>
-                <div className="grid grid-cols-2 gap-3">
-                  <label className={`flex items-center space-x-2 p-3 rounded-xl border cursor-pointer text-xs font-semibold ${
-                    editingExam.requiresApproval !== false ? 'bg-indigo-50 border-indigo-300 text-indigo-900' : 'bg-white border-slate-200 text-slate-700'
-                  }`}>
-                    <input
-                      type="radio"
-                      name="requiresApproval"
-                      checked={editingExam.requiresApproval !== false}
-                      onChange={() => setEditingExam({ ...editingExam, requiresApproval: true })}
-                      className="text-indigo-600"
-                    />
-                    <span>Perlu Persetujuan Proktor</span>
-                  </label>
-                  <label className={`flex items-center space-x-2 p-3 rounded-xl border cursor-pointer text-xs font-semibold ${
-                    editingExam.requiresApproval === false ? 'bg-indigo-50 border-indigo-300 text-indigo-900' : 'bg-white border-slate-200 text-slate-700'
-                  }`}>
-                    <input
-                      type="radio"
-                      name="requiresApproval"
-                      checked={editingExam.requiresApproval === false}
-                      onChange={() => setEditingExam({ ...editingExam, requiresApproval: false })}
-                      className="text-indigo-600"
-                    />
-                    <span>Tidak Perlu (Langsung Masuk)</span>
-                  </label>
-                </div>
-
-                {editingExam.requiresApproval !== false && (
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Kode / PIN Persetujuan Proktor</label>
-                    <input
-                      type="text"
-                      value={editingExam.approvalPin || '8899'}
-                      onChange={e => setEditingExam({ ...editingExam, approvalPin: e.target.value })}
-                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm font-bold font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                      placeholder="8899"
-                    />
-                    <p className="text-[11px] text-slate-500 mt-1">Peserta menunggu konfirmasi proktor atau memasukkan PIN ini untuk masuk.</p>
-                  </div>
-                )}
               </div>
 
               <div>
@@ -363,6 +304,7 @@ export const ExamManagerView: React.FC<ExamManagerViewProps> = ({
                   value={editingExam.description || ''}
                   onChange={e => setEditingExam({ ...editingExam, description: e.target.value })}
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  placeholder="Petunjuk pengerjaan ujian..."
                 />
               </div>
 
@@ -436,12 +378,12 @@ export const ExamManagerView: React.FC<ExamManagerViewProps> = ({
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Status Publikasi</label>
                   <select
-                    value={editingExam.status || 'Draft'}
+                    value={editingExam.status || 'Published'}
                     onChange={e => setEditingExam({ ...editingExam, status: e.target.value as any })}
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   >
-                    <option value="Draft">Draft</option>
                     <option value="Published">Dipublikasikan</option>
+                    <option value="Draft">Draft</option>
                     <option value="Closed">Ditutup</option>
                   </select>
                 </div>
@@ -452,7 +394,7 @@ export const ExamManagerView: React.FC<ExamManagerViewProps> = ({
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-2 gap-1">
                   <label className="block text-xs font-semibold text-slate-700">Pilih Soal dari Bank Soal ({editingExam.questionIds?.length || 0} Dipilih)</label>
                   <span className="text-[11px] text-indigo-600 font-medium bg-indigo-50 px-2 py-0.5 rounded border border-indigo-100">
-                    💡 Bisa mencampur 2+ tipe soal sekaligus (Pilihan Ganda + Benar/Salah, dll)
+                    💡 Mendukung hingga 100 soal & campuran 2+ tipe soal (Pilihan Ganda 5 opsi + Benar/Salah, dll)
                   </span>
                 </div>
                 <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 max-h-48 overflow-y-auto space-y-2">

@@ -1,10 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Exam, StudentProfile } from '../../types';
-import { KeyRound, User, Users, ShieldCheck, ArrowRight, AlertCircle, CheckCircle } from 'lucide-react';
+import { User, Users, ShieldCheck, ArrowRight, AlertCircle, Clock } from 'lucide-react';
 
 interface StudentLoginModalProps {
   exams: Exam[];
-  onRegisterStudent: (profile: StudentProfile, examCode: string) => void;
+  onRegisterStudent: (profile: StudentProfile, examId: string) => void;
   pendingStudent: StudentProfile | null;
 }
 
@@ -15,50 +15,84 @@ export const StudentLoginModal: React.FC<StudentLoginModalProps> = ({
 }) => {
   const [name, setName] = useState('');
   const [classGroup, setClassGroup] = useState('TI-4A');
-  const [examCode, setExamCode] = useState('');
   const [error, setError] = useState('');
+
+  // Poll state to automatically enter exam when proctor approves
+  useEffect(() => {
+    if (!pendingStudent) return;
+
+    const interval = setInterval(() => {
+      const savedStudentsStr = localStorage.getItem('alnaim_students');
+      if (savedStudentsStr) {
+        try {
+          const parsedStudents: StudentProfile[] = JSON.parse(savedStudentsStr);
+          const currentInStore = parsedStudents.find(s => s.id === pendingStudent.id);
+          if (currentInStore && currentInStore.approvalStatus === 'Approved') {
+            window.location.reload();
+          }
+        } catch (e) {
+          // ignore
+        }
+      }
+    }, 2500);
+
+    return () => clearInterval(interval);
+  }, [pendingStudent]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !classGroup.trim() || !examCode.trim()) {
-      setError('Mohon lengkapi Nama, Kelas, dan Kode / Token Ujian.');
+    if (!name.trim() || !classGroup.trim()) {
+      setError('Mohon lengkapi Nama Lengkap dan Kelas / Grup.');
       return;
     }
 
-    const cleanInputCode = examCode.trim().toUpperCase();
-    
-    // Find matching exam by code or approval pin
-    const matchedExam = exams.find(e => 
-      e.examCode.trim().toUpperCase() === cleanInputCode || 
-      (e.approvalPin && e.approvalPin.trim().toUpperCase() === cleanInputCode)
-    ) || exams.find(e => e.status === 'Published') || exams[0];
-
-    if (!matchedExam) {
-      setError('Kode / Token Ujian tidak valid. Pastikan token sesuai dengan yang diberikan Proktor.');
+    const publishedExam = exams.find(e => e.status === 'Published') || exams[0];
+    if (!publishedExam) {
+      setError('Belum ada sesi ujian yang dibuka oleh Proktor.');
       return;
     }
 
-    const isValidToken = 
-      matchedExam.examCode.trim().toUpperCase() === cleanInputCode || 
-      (matchedExam.approvalPin && matchedExam.approvalPin.trim().toUpperCase() === cleanInputCode);
-
-    if (!isValidToken) {
-      setError('Token Ujian salah. Minta Token/Kode Ujian yang aktif kepada Proktor.');
-      return;
-    }
-
-    // Instant approval upon entering valid exam token / proctor token
     const newProfile: StudentProfile = {
       id: `std-${Date.now()}`,
       name: name.trim(),
       classGroup: classGroup.trim(),
-      examCode: matchedExam.examCode,
-      approvalStatus: 'Approved',
-      registeredExamId: matchedExam.id,
+      approvalStatus: 'Pending',
+      registeredExamId: publishedExam.id,
     };
 
-    onRegisterStudent(newProfile, matchedExam.examCode);
+    onRegisterStudent(newProfile, publishedExam.id);
   };
+
+  if (pendingStudent && pendingStudent.approvalStatus === 'Pending') {
+    return (
+      <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4">
+        <div className="bg-white rounded-3xl shadow-2xl max-w-md w-full p-8 text-center space-y-6 border border-slate-100">
+          <div className="w-16 h-16 bg-amber-100 text-amber-600 rounded-full mx-auto flex items-center justify-center animate-pulse">
+            <Clock className="w-8 h-8" />
+          </div>
+
+          <div className="space-y-2">
+            <h2 className="text-xl font-bold text-slate-900">Menunggu Persetujuan Proktor</h2>
+            <p className="text-sm text-slate-500">
+              Halo <strong>{pendingStudent.name}</strong> ({pendingStudent.classGroup}), Anda telah terdaftar di ruang tunggu. Harap tunggu hingga Proktor menyetujui akses dan memulai ujian.
+            </p>
+          </div>
+
+          <div className="bg-amber-50 border border-amber-200 p-4 rounded-2xl text-xs text-amber-800 space-y-2">
+            <span className="font-bold block">Sinkronisasi Real-Time Aktif</span>
+            <p>Halaman ini akan otomatis masuk ke soal begitu Proktor memberikan izin / memulai ujian di dashboard.</p>
+          </div>
+
+          <button
+            onClick={() => window.location.reload()}
+            className="w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-semibold shadow transition-all"
+          >
+            Cek Status Konfirmasi
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4 relative overflow-hidden">
@@ -70,7 +104,7 @@ export const StudentLoginModal: React.FC<StudentLoginModalProps> = ({
             <ShieldCheck className="w-6 h-6" />
           </div>
           <h2 className="text-2xl font-bold text-slate-900">Al Naim Exam - Login Peserta</h2>
-          <p className="text-xs text-slate-500">Masukkan Nama, Kelas, dan Kode/Token Ujian dari proktor untuk langsung masuk ke halaman soal.</p>
+          <p className="text-xs text-slate-500">Masukkan Nama Lengkap dan Kelas Anda untuk bergabung ke ruang tunggu ujian.</p>
         </div>
 
         {error && (
@@ -111,28 +145,12 @@ export const StudentLoginModal: React.FC<StudentLoginModalProps> = ({
             </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Kode / Token Ujian (Dari Proktor)</label>
-            <div className="relative">
-              <KeyRound className="w-4 h-4 text-indigo-600 absolute left-3.5 top-3" />
-              <input
-                type="text"
-                required
-                value={examCode}
-                onChange={e => setExamCode(e.target.value)}
-                placeholder="Cth: NAIM2026 atau PIN Proktor"
-                className="w-full pl-10 pr-4 py-2.5 bg-indigo-50 border border-indigo-200 rounded-xl text-sm font-bold text-indigo-900 tracking-wider font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              />
-            </div>
-            <p className="text-[11px] text-slate-400 mt-1">Masukkan token aktif yang diumumkan proktor untuk verifikasi instan.</p>
-          </div>
-
           <div className="pt-2">
             <button
               type="submit"
               className="w-full flex items-center justify-center space-x-2 py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-semibold shadow-lg transition-all"
             >
-              <span>Verifikasi Token & Mulai Ujian</span>
+              <span>Gabung Ujian (Masuk Waiting Room)</span>
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>
