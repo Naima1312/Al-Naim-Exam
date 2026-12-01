@@ -11,6 +11,25 @@ async function startServer() {
   const app = express();
   app.use(express.json());
 
+  // Shared in-memory state for cross-device real-time synchronization between Android devices and PC
+  let sharedState = {
+    students: [],
+    exams: [],
+    attempts: [],
+  };
+
+  app.get("/api/state", (req, res) => {
+    res.json({ success: true, state: sharedState });
+  });
+
+  app.post("/api/state", (req, res) => {
+    const { students, exams, attempts } = req.body;
+    if (students) sharedState.students = students;
+    if (exams) sharedState.exams = exams;
+    if (attempts) sharedState.attempts = attempts;
+    res.json({ success: true, state: sharedState });
+  });
+
   const ai = new GoogleGenAI({
     apiKey: process.env.GEMINI_API_KEY,
     httpOptions: {

@@ -42,6 +42,8 @@ export const ExamManagerView: React.FC<ExamManagerViewProps> = ({
       status: 'Draft',
       examControlStatus: 'Waiting for Proctor',
       examCode: 'NAIM' + Math.floor(1000 + Math.random() * 9000),
+      requiresApproval: true,
+      approvalPin: '8899',
     });
     setIsEditorOpen(true);
   };
@@ -71,6 +73,8 @@ export const ExamManagerView: React.FC<ExamManagerViewProps> = ({
       status: (editingExam.status as any) || 'Draft',
       examControlStatus: (editingExam.examControlStatus as any) || 'Waiting for Proctor',
       examCode: editingExam.examCode || 'NAIM2026',
+      requiresApproval: editingExam.requiresApproval ?? true,
+      approvalPin: editingExam.approvalPin || '8899',
     });
 
     setIsEditorOpen(false);
@@ -306,6 +310,50 @@ export const ExamManagerView: React.FC<ExamManagerViewProps> = ({
                   className="w-full px-3 py-2 bg-indigo-50 border border-indigo-200 rounded-xl text-sm font-bold text-indigo-900 font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   placeholder="Cth: NAIM2026"
                 />
+              </div>
+
+              <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-3">
+                <label className="block text-xs font-bold text-slate-800">Pengaturan Persetujuan Proktor (Waiting Room)</label>
+                <div className="grid grid-cols-2 gap-3">
+                  <label className={`flex items-center space-x-2 p-3 rounded-xl border cursor-pointer text-xs font-semibold ${
+                    editingExam.requiresApproval !== false ? 'bg-indigo-50 border-indigo-300 text-indigo-900' : 'bg-white border-slate-200 text-slate-700'
+                  }`}>
+                    <input
+                      type="radio"
+                      name="requiresApproval"
+                      checked={editingExam.requiresApproval !== false}
+                      onChange={() => setEditingExam({ ...editingExam, requiresApproval: true })}
+                      className="text-indigo-600"
+                    />
+                    <span>Perlu Persetujuan Proktor</span>
+                  </label>
+                  <label className={`flex items-center space-x-2 p-3 rounded-xl border cursor-pointer text-xs font-semibold ${
+                    editingExam.requiresApproval === false ? 'bg-indigo-50 border-indigo-300 text-indigo-900' : 'bg-white border-slate-200 text-slate-700'
+                  }`}>
+                    <input
+                      type="radio"
+                      name="requiresApproval"
+                      checked={editingExam.requiresApproval === false}
+                      onChange={() => setEditingExam({ ...editingExam, requiresApproval: false })}
+                      className="text-indigo-600"
+                    />
+                    <span>Tidak Perlu (Langsung Masuk)</span>
+                  </label>
+                </div>
+
+                {editingExam.requiresApproval !== false && (
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Kode / PIN Persetujuan Proktor</label>
+                    <input
+                      type="text"
+                      value={editingExam.approvalPin || '8899'}
+                      onChange={e => setEditingExam({ ...editingExam, approvalPin: e.target.value })}
+                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm font-bold font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      placeholder="8899"
+                    />
+                    <p className="text-[11px] text-slate-500 mt-1">Peserta menunggu konfirmasi proktor atau memasukkan PIN ini untuk masuk.</p>
+                  </div>
+                )}
               </div>
 
               <div>

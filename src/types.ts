@@ -30,6 +30,8 @@ export interface Exam {
   status: 'Draft' | 'Published' | 'Closed';
   examControlStatus: 'Waiting for Proctor' | 'Active' | 'Closed';
   examCode: string;
+  approvalPin?: string;
+  requiresApproval?: boolean;
 }
 
 export interface ProctorViolation {

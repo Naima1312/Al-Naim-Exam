@@ -96,6 +96,50 @@ export default function App() {
     }
   }, [currentStudent]);
 
+  // Cross-device real-time synchronization between Android devices and PC proctor dashboard via /api/state
+  useEffect(() => {
+    const syncState = async () => {
+      try {
+        const res = await fetch('/api/state');
+        const data = await res.json();
+        if (data.success && data.state) {
+          if (data.state.students && data.state.students.length > 0) {
+            setStudents(prev => {
+              const remote = data.state.students;
+              const map = new Map();
+              [...prev, ...remote].forEach(s => map.set(s.id, s));
+              return Array.from(map.values());
+            });
+          }
+          if (data.state.exams && data.state.exams.length > 0) {
+            setExams(data.state.exams);
+          }
+          if (data.state.attempts && data.state.attempts.length > 0) {
+            setAttempts(prev => {
+              const remote = data.state.attempts;
+              const map = new Map();
+              [...prev, ...remote].forEach(a => map.set(a.id, a));
+              return Array.from(map.values());
+            });
+          }
+        }
+      } catch (e) {
+        // Fallback gracefully
+      }
+    };
+
+    const interval = setInterval(syncState, 3000);
+    return () => clearInterval(interval);
+  }, []);
+
+  useEffect(() => {
+    fetch('/api/state', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ students, exams, attempts }),
+    }).catch(() => {});
+  }, [students, exams, attempts]);
+
   const handleResetData = () => {
     if (window.confirm('Reset seluruh data Al Naim Exam ke pengaturan awal sampel?')) {
       localStorage.clear();
@@ -161,7 +205,13 @@ export default function App() {
       return;
     }
 
-    const updatedProfile = { ...profile, registeredExamId: matchedExam.id, examCode: matchedExam.examCode };
+    const isDirectEntry = matchedExam.requiresApproval === false;
+    const updatedProfile = { 
+      ...profile, 
+      registeredExamId: matchedExam.id, 
+      examCode: matchedExam.examCode,
+      approvalStatus: isDirectEntry ? ('Approved' as const) : ('Pending' as const)
+    };
     setStudents(prev => [updatedProfile, ...prev]);
     setCurrentStudent(updatedProfile);
   };
