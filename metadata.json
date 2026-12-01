@@ -1,0 +1,10 @@
+{
+  "name": "Al Naim Exam - Secure Examination System",
+  "description": "Advanced Computer-Based Testing platform with question bank management, AI question generator, real-time proctoring dashboard, lockdown browser security, and automated psychometric analytics.",
+  "requestFramePermissions": [
+    "camera"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
