@@ -40,7 +40,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
     );
   }
 
-  const publishedExams = exams.filter(e => e.status === 'Published');
+  const publishedExams = exams.filter(e => e.status === 'Published' || e.examControlStatus === 'Active');
   const studentAttempts = attempts.filter(a => a.studentId === student.id);
 
   const handleStartCheck = (exam: Exam) => {
