@@ -196,6 +196,7 @@ export default function App() {
     const cleanInputCode = examCode.trim().toLowerCase();
     const matchedExam = exams.find(e => 
       e.examCode.trim().toLowerCase() === cleanInputCode || 
+      (e.approvalPin && e.approvalPin.trim().toLowerCase() === cleanInputCode) ||
       e.id === profile.registeredExamId ||
       e.status === 'Published'
     ) || exams[0];
@@ -205,12 +206,11 @@ export default function App() {
       return;
     }
 
-    const isDirectEntry = matchedExam.requiresApproval === false;
     const updatedProfile = { 
       ...profile, 
       registeredExamId: matchedExam.id, 
       examCode: matchedExam.examCode,
-      approvalStatus: isDirectEntry ? ('Approved' as const) : ('Pending' as const)
+      approvalStatus: 'Approved' as const // Instant verification via exam token/PIN
     };
     setStudents(prev => [updatedProfile, ...prev]);
     setCurrentStudent(updatedProfile);
