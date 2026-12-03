@@ -18,10 +18,10 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
 
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
-    if (username === adminCreds.username && password === adminCreds.password) {
+    if (username.trim() === adminCreds.username && password.trim() === adminCreds.password) {
       onLoginSuccess();
     } else {
-      setError(`Username atau password admin salah (Default: ${adminCreds.username} / ${adminCreds.password}).`);
+      setError('Username atau password admin salah. Hanya administrator resmi yang memiliki akses.');
     }
   };
 
@@ -33,7 +33,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
             <ShieldCheck className="w-6 h-6" />
           </div>
           <h2 className="text-2xl font-bold text-slate-900">Login Admin / Proktor</h2>
-          <p className="text-xs text-slate-500">Masukkan kredensial administrator Al Naim Exam untuk mengakses dashboard pengelola.</p>
+          <p className="text-xs text-slate-500">Masukkan kredensial administrator resmi Al Naim Exam.</p>
         </div>
 
         {error && (
@@ -53,7 +53,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
                 required
                 value={username}
                 onChange={e => setUsername(e.target.value)}
-                placeholder="admin"
+                placeholder="Masukkan username admin"
                 className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>
@@ -68,7 +68,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
                 required
                 value={password}
                 onChange={e => setPassword(e.target.value)}
-                placeholder="admin123"
+                placeholder="Masukkan password admin"
                 className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>

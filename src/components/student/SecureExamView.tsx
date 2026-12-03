@@ -8,7 +8,7 @@ interface SecureExamViewProps {
   questions: Question[];
   studentName: string;
   studentId: string;
-  studentEmail: string;
+  studentEmail?: string;
   onFinishExam: (attempt: ExamAttempt) => void;
   onExit: () => void;
 }
@@ -44,7 +44,7 @@ export const SecureExamView: React.FC<SecureExamViewProps> = ({
       });
     }
 
-    // Tab switch & blur detection (Anti-cheat proctoring)
+    // Tab switch & blur detection (Anti-cheat proctoring) - ensuring violations increment reliably
     const handleVisibilityChange = () => {
       if (document.hidden) {
         recordViolation('tab_switch', 'Peserta meninggalkan tab ujian atau meminimalkan browser.');
@@ -81,7 +81,7 @@ export const SecureExamView: React.FC<SecureExamViewProps> = ({
     };
   }, []);
 
-  // Timer countdown
+  // Timer countdown with auto-submit on timeout
   useEffect(() => {
     if (isSubmitted) return;
 
@@ -112,15 +112,16 @@ export const SecureExamView: React.FC<SecureExamViewProps> = ({
       message,
     };
 
-    const updatedViolations = [...violations, newViolation];
-    setViolations(updatedViolations);
-
-    if (updatedViolations.length >= 5) {
-      alert("PERINGATAN KERAS: Anda telah melakukan 5 kali pelanggaran integritas ujian. Ujian dihentikan otomatis dan nilai dirilis ke papan skor.");
-      handleSubmitExam(false, true, updatedViolations);
-    } else {
-      setWarningMessage(`PERINGATAN KEAMANAN (${updatedViolations.length}/5): ${message}`);
-    }
+    setViolations(prev => {
+      const updatedViolations = [...prev, newViolation];
+      if (updatedViolations.length >= 5) {
+        alert("PERINGATAN KERAS: Anda telah melakukan 5 kali pelanggaran integritas ujian. Ujian dihentikan otomatis dan nilai dirilis ke papan skor.");
+        handleSubmitExam(false, true, updatedViolations);
+      } else {
+        setWarningMessage(`PERINGATAN KEAMANAN (${updatedViolations.length}/5): ${message}`);
+      }
+      return updatedViolations;
+    });
   };
 
   const handleAnswerChange = (questionId: string, val: any) => {
@@ -152,7 +153,6 @@ export const SecureExamView: React.FC<SecureExamViewProps> = ({
         } else if (q.type === 'short_answer' && String(studentAns).trim().toLowerCase() === String(q.correctAnswer).trim().toLowerCase()) {
           score += q.points;
         }
-        // Essay is graded manually or via AI later
       }
     });
 
@@ -169,7 +169,7 @@ export const SecureExamView: React.FC<SecureExamViewProps> = ({
       examTitle: exam.title,
       studentId,
       studentName,
-      studentEmail,
+      studentEmail: studentEmail || '',
       startTime: new Date(Date.now() - (exam.durationMinutes * 60 - timeLeft) * 1000).toISOString(),
       submitTime: new Date().toISOString(),
       status: isTerminated ? 'Terminated' : 'Submitted',
@@ -253,7 +253,7 @@ export const SecureExamView: React.FC<SecureExamViewProps> = ({
           </div>
           <div>
             <h1 className="font-bold text-sm sm:text-base">{exam.title}</h1>
-            <p className="text-xs text-slate-400">Peserta: {studentName} ({studentEmail}) — Lockdown Secure Mode</p>
+            <p className="text-xs text-slate-400">Peserta: {studentName} — Lockdown Secure Mode</p>
           </div>
         </div>
 
@@ -327,35 +327,38 @@ export const SecureExamView: React.FC<SecureExamViewProps> = ({
 
               {/* Question Text */}
               <div className="bg-white p-6 md:p-8 rounded-3xl shadow-sm border border-slate-200 space-y-6">
-                <p className="text-slate-900 font-medium text-base md:text-lg leading-relaxed">{currentQ.text}</p>
+                <p className="text-base md:text-lg font-medium text-slate-900 leading-relaxed">
+                  {currentQ.text}
+                </p>
 
-                {/* Options / Input */}
+                {/* Multiple Choice Options (Supports up to 5 options A, B, C, D, E) */}
                 {currentQ.type === 'multiple_choice' && currentQ.options && (
                   <div className="space-y-3 pt-2">
                     {currentQ.options.map((opt, idx) => {
                       const isSelected = answers[currentQ.id] === opt;
                       return (
-                        <button
+                        <label
                           key={idx}
                           onClick={() => handleAnswerChange(currentQ.id, opt)}
-                          className={`w-full text-left p-4 rounded-2xl border transition-all flex items-center space-x-4 ${
+                          className={`flex items-center space-x-3 p-4 rounded-2xl border cursor-pointer transition-all ${
                             isSelected
                               ? 'bg-indigo-50 border-indigo-600 text-indigo-900 shadow-sm'
-                              : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                              : 'bg-slate-50/70 border-slate-200 text-slate-700 hover:bg-slate-100'
                           }`}
                         >
-                          <span className={`w-8 h-8 rounded-xl flex items-center justify-center font-bold text-xs ${
+                          <div className={`w-7 h-7 rounded-xl flex items-center justify-center font-bold text-xs ${
                             isSelected ? 'bg-indigo-600 text-white' : 'bg-slate-200 text-slate-700'
                           }`}>
                             {String.fromCharCode(65 + idx)}
-                          </span>
-                          <span className="text-sm font-medium">{opt}</span>
-                        </button>
+                          </div>
+                          <span className="text-sm font-medium flex-1">{opt}</span>
+                        </label>
                       );
                     })}
                   </div>
                 )}
 
+                {/* True / False */}
                 {currentQ.type === 'true_false' && (
                   <div className="grid grid-cols-2 gap-4 pt-2">
                     {[true, false].map((val, idx) => {
@@ -363,39 +366,41 @@ export const SecureExamView: React.FC<SecureExamViewProps> = ({
                       return (
                         <button
                           key={idx}
+                          type="button"
                           onClick={() => handleAnswerChange(currentQ.id, val)}
-                          className={`p-4 rounded-2xl border text-center font-bold text-sm transition-all ${
+                          className={`p-4 rounded-2xl border text-sm font-bold transition-all ${
                             isSelected
-                              ? 'bg-indigo-50 border-indigo-600 text-indigo-900 shadow-sm'
+                              ? 'bg-indigo-600 text-white border-indigo-600 shadow-md'
                               : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
                           }`}
                         >
-                          {val ? 'Benar (True)' : 'Salah (False)'}
+                          {val ? 'BENAR (TRUE)' : 'SALAH (FALSE)'}
                         </button>
                       );
                     })}
                   </div>
                 )}
 
+                {/* Short Answer / Essay */}
                 {(currentQ.type === 'short_answer' || currentQ.type === 'essay') && (
                   <div className="pt-2">
                     <textarea
-                      rows={currentQ.type === 'essay' ? 6 : 2}
+                      rows={4}
                       value={answers[currentQ.id] || ''}
                       onChange={e => handleAnswerChange(currentQ.id, e.target.value)}
-                      placeholder="Tuliskan jawaban Anda di sini..."
+                      placeholder="Ketik jawaban Anda di sini..."
                       className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
                     />
                   </div>
                 )}
               </div>
 
-              {/* Navigation Controls */}
+              {/* Navigation Footer */}
               <div className="flex items-center justify-between pt-2">
                 <button
                   onClick={() => setCurrentIndex(prev => Math.max(0, prev - 1))}
                   disabled={currentIndex === 0}
-                  className="flex items-center space-x-2 px-5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 transition-all shadow-sm"
+                  className="flex items-center space-x-1 px-5 py-2.5 bg-white border border-slate-200 disabled:opacity-40 rounded-xl text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50 transition-all"
                 >
                   <ChevronLeft className="w-4 h-4" />
                   <span>Sebelumnya</span>
@@ -404,7 +409,7 @@ export const SecureExamView: React.FC<SecureExamViewProps> = ({
                 <button
                   onClick={() => setCurrentIndex(prev => Math.min(examQuestions.length - 1, prev + 1))}
                   disabled={currentIndex === examQuestions.length - 1}
-                  className="flex items-center space-x-2 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold shadow transition-all disabled:opacity-50"
+                  className="flex items-center space-x-1 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white rounded-xl text-xs font-semibold shadow transition-all"
                 >
                   <span>Selanjutnya</span>
                   <ChevronRight className="w-4 h-4" />
@@ -412,70 +417,69 @@ export const SecureExamView: React.FC<SecureExamViewProps> = ({
               </div>
 
             </div>
-          ) : null}
+          ) : (
+            <div className="text-center py-12">
+              <p className="text-slate-500 text-sm">Tidak ada soal pada ujian ini.</p>
+            </div>
+          )}
         </div>
 
-        {/* Right Sidebar: Question Palette */}
-        <div className="w-full md:w-80 bg-white border-l border-slate-200 p-6 flex flex-col justify-between">
-          <div className="space-y-6">
-            <div>
-              <h3 className="font-bold text-slate-900 text-sm mb-1">Daftar Soal</h3>
-              <p className="text-xs text-slate-500">Klik nomor untuk berpindah soal cepat.</p>
-            </div>
-
+        {/* Question Palette Sidebar */}
+        <div className="w-full md:w-80 bg-white border-l border-slate-200 p-6 flex flex-col justify-between overflow-y-auto">
+          <div className="space-y-4">
+            <h3 className="font-bold text-slate-900 text-sm">Daftar Nomor Soal</h3>
+            
             <div className="grid grid-cols-5 gap-2">
               {examQuestions.map((q, idx) => {
                 const isAnswered = answers[q.id] !== undefined && answers[q.id] !== '';
                 const isBookmarked = bookmarks[q.id];
                 const isCurrent = currentIndex === idx;
 
+                let btnBg = 'bg-slate-100 text-slate-700 border-slate-200';
+                if (isAnswered) btnBg = 'bg-emerald-600 text-white border-emerald-600';
+                if (isBookmarked) btnBg = 'bg-amber-500 text-white border-amber-500';
+                if (isCurrent) btnBg += ' ring-2 ring-indigo-600 ring-offset-2';
+
                 return (
                   <button
                     key={q.id}
                     onClick={() => setCurrentIndex(idx)}
-                    className={`h-10 rounded-xl font-bold text-xs flex items-center justify-center transition-all relative ${
-                      isCurrent
-                        ? 'ring-2 ring-indigo-600 ring-offset-2'
-                        : ''
-                    } ${
-                      isAnswered
-                        ? 'bg-emerald-500 text-white shadow-sm'
-                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                    }`}
+                    className={`h-10 rounded-xl text-xs font-bold border transition-all flex items-center justify-center ${btnBg}`}
                   >
                     {idx + 1}
-                    {isBookmarked && (
-                      <span className="absolute -top-1 -right-1 w-3 h-3 bg-amber-400 rounded-full border-2 border-white" />
-                    )}
                   </button>
                 );
               })}
             </div>
 
-            <div className="space-y-2 pt-4 border-t border-slate-100 text-xs">
+            <div className="pt-4 border-t border-slate-100 space-y-2 text-[11px] text-slate-500">
               <div className="flex items-center space-x-2">
-                <span className="w-3 h-3 bg-emerald-500 rounded-md" />
-                <span className="text-slate-600">Sudah dijawab</span>
+                <div className="w-3 h-3 bg-emerald-600 rounded" />
+                <span>Sudah Dijawab</span>
               </div>
               <div className="flex items-center space-x-2">
-                <span className="w-3 h-3 bg-slate-100 border border-slate-300 rounded-md" />
-                <span className="text-slate-600">Belum dijawab</span>
+                <div className="w-3 h-3 bg-amber-500 rounded" />
+                <span>Ragu-ragu</span>
               </div>
               <div className="flex items-center space-x-2">
-                <span className="w-3 h-3 bg-amber-400 rounded-full" />
-                <span className="text-slate-600">Ditandai ragu-ragu</span>
+                <div className="w-3 h-3 bg-slate-100 border border-slate-200 rounded" />
+                <span>Belum Dijawab</span>
               </div>
             </div>
           </div>
 
-          <div className="bg-indigo-50 border border-indigo-100 p-4 rounded-2xl space-y-2 text-xs">
-            <div className="flex items-center space-x-1.5 font-bold text-indigo-900">
-              <ShieldCheck className="w-4 h-4 text-indigo-600" />
-              <span>Lockdown Aktif</span>
-            </div>
-            <p className="text-indigo-700 leading-relaxed">
-              Pelanggaran tab switch atau keluar fullscreen akan tercatat otomatis oleh sistem proktor.
-            </p>
+          <div className="pt-6">
+            <button
+              onClick={() => {
+                if (window.confirm('Apakah Anda yakin ingin menyelesaikan dan mengumpulkan ujian?')) {
+                  handleSubmitExam(false);
+                }
+              }}
+              className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-md transition-all flex items-center justify-center space-x-2"
+            >
+              <Send className="w-4 h-4" />
+              <span>Selesai & Kumpulkan Ujian</span>
+            </button>
           </div>
         </div>
 

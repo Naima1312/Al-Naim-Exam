@@ -1,5 +1,5 @@
 import React from 'react';
-import { ShieldCheck, GraduationCap, UserCheck, Lock, RefreshCw, BookOpen } from 'lucide-react';
+import { ShieldCheck, GraduationCap, UserCheck, Lock, RefreshCw, LogIn } from 'lucide-react';
 
 interface NavbarProps {
   currentRole: 'teacher' | 'student';
@@ -36,28 +36,23 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRole, setRole, onResetDat
           </div>
 
           <div className="bg-slate-800 p-1 rounded-xl flex items-center border border-slate-700">
-            <button
-              onClick={() => setRole('teacher')}
-              className={`flex items-center space-x-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                currentRole === 'teacher'
-                  ? 'bg-indigo-600 text-white shadow'
-                  : 'text-slate-300 hover:text-white hover:bg-slate-700/60'
-              }`}
-            >
-              <UserCheck className="w-4 h-4" />
-              <span>Dashboard Proktor / Guru</span>
-            </button>
-            <button
-              onClick={() => setRole('student')}
-              className={`flex items-center space-x-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                currentRole === 'student'
-                  ? 'bg-indigo-600 text-white shadow'
-                  : 'text-slate-300 hover:text-white hover:bg-slate-700/60'
-              }`}
-            >
-              <GraduationCap className="w-4 h-4" />
-              <span>Portal Ujian Peserta</span>
-            </button>
+            {currentRole === 'student' ? (
+              <button
+                onClick={() => setRole('teacher')}
+                className="flex items-center space-x-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white hover:bg-slate-700/60 transition-all"
+              >
+                <LogIn className="w-4 h-4 text-indigo-400" />
+                <span>Login Proktor / Admin</span>
+              </button>
+            ) : (
+              <button
+                onClick={() => setRole('student')}
+                className="flex items-center space-x-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white shadow transition-all"
+              >
+                <GraduationCap className="w-4 h-4" />
+                <span>Portal Ujian Peserta</span>
+              </button>
+            )}
           </div>
 
           <button
