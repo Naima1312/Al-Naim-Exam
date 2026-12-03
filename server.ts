@@ -24,9 +24,9 @@ async function startServer() {
 
   app.post("/api/state", (req, res) => {
     const { students, exams, attempts } = req.body;
-    if (students) sharedState.students = students;
-    if (exams) sharedState.exams = exams;
-    if (attempts) sharedState.attempts = attempts;
+    if (students !== undefined) sharedState.students = students;
+    if (exams !== undefined) sharedState.exams = exams;
+    if (attempts !== undefined) sharedState.attempts = attempts;
     res.json({ success: true, state: sharedState });
   });
 

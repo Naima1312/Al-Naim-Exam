@@ -197,12 +197,11 @@ export default function App() {
     const matchedExam = exams.find(e => 
       e.examCode.trim().toLowerCase() === cleanInputCode || 
       (e.approvalPin && e.approvalPin.trim().toLowerCase() === cleanInputCode) ||
-      e.id === profile.registeredExamId ||
-      e.status === 'Published'
-    ) || exams[0];
+      e.id === profile.registeredExamId
+    );
 
     if (!matchedExam) {
-      alert('Kode Ujian / Token tidak valid atau tidak ditemukan.');
+      alert('Kode Ujian / Token tidak valid atau tidak ditemukan. Periksa kembali kode ujian.');
       return;
     }
 
@@ -210,7 +209,7 @@ export default function App() {
       ...profile, 
       registeredExamId: matchedExam.id, 
       examCode: matchedExam.examCode,
-      approvalStatus: 'Approved' as const // Instant verification via exam token/PIN
+      approvalStatus: 'Approved' as const
     };
     setStudents(prev => [updatedProfile, ...prev]);
     setCurrentStudent(updatedProfile);
