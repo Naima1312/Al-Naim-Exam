@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Question, Exam, ExamAttempt, StudentProfile } from './types';
 import { INITIAL_QUESTIONS, INITIAL_EXAMS, MOCK_STUDENTS, INITIAL_ATTEMPTS } from './data/initialData';
 import { encryptData, decryptData } from './utils/encryption';
@@ -97,30 +97,27 @@ export default function App() {
   }, [currentStudent]);
 
   // Cross-device real-time synchronization between Android devices and PC proctor dashboard via /api/state
+  const lastLocalUpdateRef = useRef<number>(Date.now());
+
   useEffect(() => {
     const syncState = async () => {
       try {
         const res = await fetch('/api/state');
         const data = await res.json();
         if (data.success && data.state) {
-          if (data.state.students && data.state.students.length > 0) {
-            setStudents(prev => {
-              const remote = data.state.students;
-              const map = new Map();
-              [...prev, ...remote].forEach(s => map.set(s.id, s));
-              return Array.from(map.values());
-            });
-          }
-          if (data.state.exams) {
-            setExams(data.state.exams);
-          }
-          if (data.state.attempts && data.state.attempts.length > 0) {
-            setAttempts(prev => {
-              const remote = data.state.attempts;
-              const map = new Map();
-              [...prev, ...remote].forEach(a => map.set(a.id, a));
-              return Array.from(map.values());
-            });
+          const remoteTime = data.state.updatedAt || 0;
+          // Strictly apply server state if remote time is strictly greater than local ref
+          if (remoteTime > lastLocalUpdateRef.current) {
+            if (data.state.students) {
+              setStudents(data.state.students);
+            }
+            // Only apply remote exams if remote has exams or isn't unnecessarily wiping out local valid exams
+            if (data.state.exams && Array.isArray(data.state.exams)) {
+              setExams(data.state.exams);
+            }
+            if (data.state.attempts) {
+              setAttempts(data.state.attempts);
+            }
           }
         }
       } catch (e) {
@@ -128,15 +125,17 @@ export default function App() {
       }
     };
 
-    const interval = setInterval(syncState, 3000);
+    const interval = setInterval(syncState, 2500);
     return () => clearInterval(interval);
   }, []);
 
   useEffect(() => {
+    const now = Date.now();
+    lastLocalUpdateRef.current = now;
     fetch('/api/state', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ students, exams, attempts }),
+      body: JSON.stringify({ students, exams, attempts, updatedAt: now }),
     }).catch(() => {});
   }, [students, exams, attempts]);
 

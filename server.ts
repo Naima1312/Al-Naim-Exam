@@ -16,6 +16,7 @@ async function startServer() {
     students: [],
     exams: [],
     attempts: [],
+    updatedAt: 0,
   };
 
   app.get("/api/state", (req, res) => {
@@ -23,10 +24,14 @@ async function startServer() {
   });
 
   app.post("/api/state", (req, res) => {
-    const { students, exams, attempts } = req.body;
-    if (students !== undefined) sharedState.students = students;
-    if (exams !== undefined) sharedState.exams = exams;
-    if (attempts !== undefined) sharedState.attempts = attempts;
+    const { students, exams, attempts, updatedAt = Date.now() } = req.body;
+    // Only update if incoming timestamp is greater than or equal to current server timestamp
+    if (updatedAt >= (sharedState.updatedAt || 0)) {
+      if (students !== undefined) sharedState.students = students;
+      if (exams !== undefined) sharedState.exams = exams;
+      if (attempts !== undefined) sharedState.attempts = attempts;
+      sharedState.updatedAt = updatedAt;
+    }
     res.json({ success: true, state: sharedState });
   });
 
