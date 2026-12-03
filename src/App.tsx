@@ -111,7 +111,7 @@ export default function App() {
               return Array.from(map.values());
             });
           }
-          if (data.state.exams && data.state.exams.length > 0) {
+          if (data.state.exams) {
             setExams(data.state.exams);
           }
           if (data.state.attempts && data.state.attempts.length > 0) {
