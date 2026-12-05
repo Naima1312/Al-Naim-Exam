@@ -111,13 +111,19 @@ export default function App() {
             if (data.state.students) {
               setStudents(data.state.students);
             }
-            // Only apply remote exams if remote has exams or isn't unnecessarily wiping out local valid exams
+            // Do not allow empty remote exams ([]) to overwrite non-empty local exams unless remote is explicitly updated
             if (data.state.exams && Array.isArray(data.state.exams)) {
-              setExams(data.state.exams);
+              setExams(prevExams => {
+                if (data.state.exams.length === 0 && prevExams.length > 0) {
+                  return prevExams;
+                }
+                return data.state.exams;
+              });
             }
             if (data.state.attempts) {
               setAttempts(data.state.attempts);
             }
+            lastLocalUpdateRef.current = remoteTime;
           }
         }
       } catch (e) {
