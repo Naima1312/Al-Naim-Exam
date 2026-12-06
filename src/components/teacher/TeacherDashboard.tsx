@@ -25,6 +25,7 @@ interface TeacherDashboardProps {
   onApproveStudent: (studentId: string, status: 'Approved' | 'Rejected') => void;
   onUpdateAdminCreds: (user: string, pass: string) => void;
   onResetData: () => void;
+  onImportSuccess: (data: any) => void;
 }
 
 export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
@@ -45,6 +46,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   onApproveStudent,
   onUpdateAdminCreds,
   onResetData,
+  onImportSuccess,
 }) => {
   const [activeTab, setActiveTab] = useState<'overview' | 'questions' | 'exams' | 'proctor' | 'analytics' | 'settings'>('overview');
 
@@ -244,6 +246,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
           currentUsername={adminCreds.username}
           onUpdateCreds={onUpdateAdminCreds}
           onResetData={onResetData}
+          onImportSuccess={onImportSuccess}
         />
       )}
 

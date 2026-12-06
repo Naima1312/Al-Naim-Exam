@@ -179,6 +179,15 @@ export default function App() {
     }
   };
 
+  const handleImportSuccess = (parsed: any) => {
+    if (parsed.questions) setQuestions(parsed.questions);
+    if (parsed.exams) setExams(parsed.exams);
+    if (parsed.attempts) setAttempts(parsed.attempts);
+    if (parsed.students) setStudents(parsed.students);
+    if (parsed.adminCreds) setAdminCreds(parsed.adminCreds);
+    alert('Data backup berhasil di-import dan dipulihkan!');
+  };
+
   // Question handlers
   const handleSaveQuestion = (question: Question) => {
     setQuestions(prev => {
@@ -349,6 +358,7 @@ export default function App() {
               onApproveStudent={handleApproveStudent}
               onUpdateAdminCreds={(u, p) => setAdminCreds({ username: u, password: p })}
               onResetData={handleResetData}
+              onImportSuccess={handleImportSuccess}
             />
           ) : (
             <AdminLoginModal
