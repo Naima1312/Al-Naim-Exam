@@ -161,6 +161,24 @@ export default function App() {
     }
   };
 
+  const handleRefreshState = async () => {
+    try {
+      const res = await fetch('/api/state');
+      const data = await res.json();
+      if (data.success && data.state) {
+        if (data.state.students) setStudents(data.state.students);
+        if (data.state.exams) setExams(data.state.exams);
+        if (data.state.attempts) setAttempts(data.state.attempts);
+        if (data.state.adminCreds) setAdminCreds(data.state.adminCreds);
+        alert('Data berhasil disinkronkan dan diperbarui dari server!');
+      } else {
+        alert('Gagal menyinkronkan data.');
+      }
+    } catch (e) {
+      alert('Tidak dapat terhubung ke server sinkronisasi.');
+    }
+  };
+
   // Question handlers
   const handleSaveQuestion = (question: Question) => {
     setQuestions(prev => {
@@ -294,11 +312,20 @@ export default function App() {
         currentRole={currentRole}
         setRole={role => {
           setCurrentRole(role);
-          if (role === 'teacher') {
+        }}
+        isAdminAuthenticated={isAdminAuthenticated}
+        onAdminLogout={() => {
+          if (window.confirm('Keluar dari sesi proktor/admin?')) {
             setIsAdminAuthenticated(false);
           }
         }}
-        onResetData={handleResetData}
+        currentStudent={currentStudent}
+        onStudentLogout={() => {
+          if (window.confirm('Keluar dari sesi ujian peserta?')) {
+            setCurrentStudent(null);
+          }
+        }}
+        onRefresh={handleRefreshState}
       />
 
       <main className="flex-1">
@@ -321,6 +348,7 @@ export default function App() {
               onToggleExamControl={handleToggleExamControl}
               onApproveStudent={handleApproveStudent}
               onUpdateAdminCreds={(u, p) => setAdminCreds({ username: u, password: p })}
+              onResetData={handleResetData}
             />
           ) : (
             <AdminLoginModal
@@ -337,6 +365,11 @@ export default function App() {
             attempts={attempts}
             onFinishExam={handleFinishExam}
             onRegisterStudent={handleRegisterStudent}
+            onLogout={() => {
+              if (window.confirm('Keluar dari sesi ujian peserta?')) {
+                setCurrentStudent(null);
+              }
+            }}
           />
         )}
       </main>

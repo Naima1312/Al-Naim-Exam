@@ -3,7 +3,7 @@ import { Exam, Question, ExamAttempt, StudentProfile } from '../../types';
 import { SecureExamView } from './SecureExamView';
 import { StudentLoginModal } from './StudentLoginModal';
 import { LiveScoreboardView } from './LiveScoreboardView';
-import { GraduationCap, Clock, Award, Shield, Play, CheckCircle2, AlertCircle, Video, Maximize2, Trophy, BookOpen } from 'lucide-react';
+import { GraduationCap, Clock, Award, Shield, Play, CheckCircle2, AlertCircle, Video, Maximize2, Trophy, BookOpen, LogOut } from 'lucide-react';
 
 interface StudentPortalProps {
   exams: Exam[];
@@ -12,6 +12,7 @@ interface StudentPortalProps {
   attempts: ExamAttempt[];
   onFinishExam: (attempt: ExamAttempt) => void;
   onRegisterStudent: (profile: StudentProfile, examCode: string) => void;
+  onLogout: () => void;
 }
 
 export const StudentPortal: React.FC<StudentPortalProps> = ({
@@ -21,6 +22,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
   attempts,
   onFinishExam,
   onRegisterStudent,
+  onLogout,
 }) => {
   const [activeTab, setActiveTab] = useState<'exams' | 'leaderboard'>('exams');
   const [activeExam, setActiveExam] = useState<Exam | null>(null);
@@ -107,9 +109,19 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
               Kelompok Kelas: <strong>{student.classGroup}</strong> {student.email ? `| Email: ${student.email}` : ''}
             </p>
           </div>
-          <div className="bg-white/10 backdrop-blur-md p-4 rounded-2xl border border-white/10 text-center">
-            <span className="text-xs text-slate-300 block">Ujian Selesai</span>
-            <span className="text-2xl font-bold text-white">{studentAttempts.length} Ujian</span>
+          <div className="flex items-center space-x-3">
+            <div className="bg-white/10 backdrop-blur-md p-4 rounded-2xl border border-white/10 text-center">
+              <span className="text-xs text-slate-300 block">Ujian Selesai</span>
+              <span className="text-2xl font-bold text-white">{studentAttempts.length} Ujian</span>
+            </div>
+            <button
+              onClick={onLogout}
+              className="px-4 py-3 bg-rose-600/80 hover:bg-rose-600 text-white rounded-2xl text-xs font-semibold shadow transition-all flex items-center space-x-2 border border-rose-500/30"
+              title="Keluar Sesi Peserta"
+            >
+              <LogOut className="w-4 h-4" />
+              <span>Keluar Sesi</span>
+            </button>
           </div>
         </div>
       </div>

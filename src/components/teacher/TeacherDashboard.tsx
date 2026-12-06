@@ -24,6 +24,7 @@ interface TeacherDashboardProps {
   onToggleExamControl: (examId: string, status: 'Waiting for Proctor' | 'Active' | 'Closed') => void;
   onApproveStudent: (studentId: string, status: 'Approved' | 'Rejected') => void;
   onUpdateAdminCreds: (user: string, pass: string) => void;
+  onResetData: () => void;
 }
 
 export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
@@ -43,6 +44,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   onToggleExamControl,
   onApproveStudent,
   onUpdateAdminCreds,
+  onResetData,
 }) => {
   const [activeTab, setActiveTab] = useState<'overview' | 'questions' | 'exams' | 'proctor' | 'analytics' | 'settings'>('overview');
 
@@ -241,6 +243,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
         <AdminSettingsView
           currentUsername={adminCreds.username}
           onUpdateCreds={onUpdateAdminCreds}
+          onResetData={onResetData}
         />
       )}
 

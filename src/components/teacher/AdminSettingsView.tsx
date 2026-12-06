@@ -4,11 +4,13 @@ import { ShieldCheck, Lock, User, CheckCircle2, AlertCircle, Mail, KeyRound, Sli
 interface AdminSettingsViewProps {
   currentUsername: string;
   onUpdateCreds: (newUsername: string, newPassword: string) => void;
+  onResetData: () => void;
 }
 
 export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
   currentUsername,
   onUpdateCreds,
+  onResetData,
 }) => {
   // Credential update state (Password hidden, reset via email verification flow)
   const [newUsername, setNewUsername] = useState(currentUsername);
@@ -335,6 +337,28 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
           </button>
         </div>
       </form>
+
+      {/* System Reset Data Section */}
+      <div className="bg-white rounded-2xl shadow-sm border border-rose-100 p-8 space-y-4">
+        <div className="flex items-center space-x-3 border-b border-rose-100 pb-4">
+          <div className="bg-rose-100 p-2.5 rounded-xl text-rose-600">
+            <AlertCircle className="w-5 h-5" />
+          </div>
+          <div>
+            <h3 className="text-base font-bold text-slate-900">Reset Data Sistem ke Pengaturan Sampel Awal</h3>
+            <p className="text-xs text-slate-500">Tindakan ini akan menghapus seluruh data kustom, ujian, dan hasil peserta, lalu mengembalikan ke data sampel awal.</p>
+          </div>
+        </div>
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={onResetData}
+            className="px-6 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-semibold shadow transition-all"
+          >
+            Reset Semua Data ke Sampel Awal
+          </button>
+        </div>
+      </div>
     </div>
   );
 };
