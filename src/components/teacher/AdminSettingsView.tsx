@@ -67,11 +67,12 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
     setErrorMsg('');
   };
 
-  const handleExportBackup = () => {
+  const handleExportBackup = (e: React.MouseEvent) => {
+    e.preventDefault();
     try {
       const backupData = {
         version: '1.0',
-        timestamp: new Date().toISOString(),
+        exportedAt: new Date().toISOString(),
         appName: 'Al Naim Exam Backup',
         questions: JSON.parse(localStorage.getItem('alnaim_questions') || '[]'),
         exams: JSON.parse(localStorage.getItem('alnaim_exams') || '[]'),
@@ -80,17 +81,21 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
         adminCreds: JSON.parse(localStorage.getItem('alnaim_admin_creds') || JSON.stringify({ username: currentUsername, password: 'admin123' })),
       };
 
-      const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(backupData, null, 2));
+      const jsonString = JSON.stringify(backupData, null, 2);
+      const blob = new Blob([jsonString], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
       const downloadAnchor = document.createElement('a');
-      downloadAnchor.setAttribute("href", dataStr);
-      downloadAnchor.setAttribute("download", `al_naim_exam_backup_${new Date().toISOString().slice(0, 10)}.json`);
+      downloadAnchor.href = url;
+      downloadAnchor.download = `al_naim_exam_backup_${new Date().toISOString().slice(0, 10)}.json`;
       document.body.appendChild(downloadAnchor);
       downloadAnchor.click();
-      downloadAnchor.remove();
-      setSuccessMsg('Backup data (JSON) berhasil di-export dan diunduh!');
+      document.body.removeChild(downloadAnchor);
+      URL.revokeObjectURL(url);
+
+      setSuccessMsg('Export Backup (JSON) berhasil! File cadangan telah diunduh.');
       setErrorMsg('');
     } catch (e: any) {
-      setErrorMsg('Gagal melakukan export backup: ' + e.message);
+      setErrorMsg('Gagal melakukan export backup: ' + (e.message || 'Terjadi kesalahan sistem saat membuat file JSON.'));
       setSuccessMsg('');
     }
   };

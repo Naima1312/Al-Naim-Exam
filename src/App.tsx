@@ -98,6 +98,7 @@ export default function App() {
 
   // Cross-device real-time synchronization between Android devices and PC proctor dashboard via /api/state
   const lastLocalUpdateRef = useRef<number>(Date.now());
+  const deletedExamIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     const syncState = async () => {
@@ -113,11 +114,12 @@ export default function App() {
             }
             // Do not allow empty remote exams ([]) to overwrite non-empty local exams unless remote is explicitly updated
             if (data.state.exams && Array.isArray(data.state.exams)) {
+              const cleanedExams = data.state.exams.filter((e: Exam) => !deletedExamIdsRef.current.has(e.id));
               setExams(prevExams => {
-                if (data.state.exams.length === 0 && prevExams.length > 0) {
+                if (cleanedExams.length === 0 && prevExams.length > 0) {
                   return prevExams;
                 }
-                return data.state.exams;
+                return cleanedExams;
               });
             }
             if (data.state.attempts) {
@@ -219,7 +221,19 @@ export default function App() {
   };
 
   const handleDeleteExam = (id: string) => {
-    setExams(prev => prev.filter(e => e.id !== id));
+    deletedExamIdsRef.current.add(id);
+    setExams(prev => {
+      const updated = prev.filter(e => e.id !== id);
+      localStorage.setItem('alnaim_exams', encryptData(updated));
+      const now = Date.now();
+      lastLocalUpdateRef.current = now;
+      fetch('/api/state', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ students, exams: updated, attempts, adminCreds, updatedAt: now }),
+      }).catch(() => {});
+      return updated;
+    });
   };
 
   const handleToggleExamControl = (examId: string, newStatus: 'Waiting for Proctor' | 'Active' | 'Closed') => {
