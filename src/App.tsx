@@ -123,6 +123,9 @@ export default function App() {
             if (data.state.attempts) {
               setAttempts(data.state.attempts);
             }
+            if (data.state.adminCreds) {
+              setAdminCreds(data.state.adminCreds);
+            }
             lastLocalUpdateRef.current = remoteTime;
           }
         }
@@ -141,9 +144,9 @@ export default function App() {
     fetch('/api/state', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ students, exams, attempts, updatedAt: now }),
+      body: JSON.stringify({ students, exams, attempts, adminCreds, updatedAt: now }),
     }).catch(() => {});
-  }, [students, exams, attempts]);
+  }, [students, exams, attempts, adminCreds]);
 
   const handleResetData = () => {
     if (window.confirm('Reset seluruh data Al Naim Exam ke pengaturan awal sampel?')) {

@@ -2,6 +2,7 @@ import express from "express";
 import { createServer as createViteServer } from "vite";
 import { GoogleGenAI, Type } from "@google/genai";
 import path from "path";
+import fs from "fs";
 import { fileURLToPath } from "url";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -11,26 +12,52 @@ async function startServer() {
   const app = express();
   app.use(express.json());
 
-  // Shared in-memory state for cross-device real-time synchronization between Android devices and PC
-  let sharedState = {
-    students: [],
-    exams: [],
-    attempts: [],
-    updatedAt: 0,
-  };
+  // Persistent file storage across requests and restarts
+  const STATE_FILE = path.join(process.cwd(), 'alnaim_state.json');
+
+  function loadState() {
+    try {
+      if (fs.existsSync(STATE_FILE)) {
+        const data = fs.readFileSync(STATE_FILE, 'utf8');
+        return JSON.parse(data);
+      }
+    } catch (e) {
+      console.error("Error reading state file:", e);
+    }
+    return {
+      students: [],
+      exams: [],
+      attempts: [],
+      adminCreds: { username: 'admin', password: 'admin123' },
+      updatedAt: 0,
+    };
+  }
+
+  function saveState(state: any) {
+    try {
+      fs.writeFileSync(STATE_FILE, JSON.stringify(state, null, 2), 'utf8');
+    } catch (e) {
+      console.error("Error writing state file:", e);
+    }
+  }
+
+  let sharedState = loadState();
 
   app.get("/api/state", (req, res) => {
+    sharedState = loadState();
     res.json({ success: true, state: sharedState });
   });
 
   app.post("/api/state", (req, res) => {
-    const { students, exams, attempts, updatedAt = Date.now() } = req.body;
+    const { students, exams, attempts, adminCreds, updatedAt = Date.now() } = req.body;
     // Only update if incoming timestamp is greater than or equal to current server timestamp
     if (updatedAt >= (sharedState.updatedAt || 0)) {
       if (students !== undefined) sharedState.students = students;
       if (exams !== undefined) sharedState.exams = exams;
       if (attempts !== undefined) sharedState.attempts = attempts;
+      if (adminCreds !== undefined) sharedState.adminCreds = adminCreds;
       sharedState.updatedAt = updatedAt;
+      saveState(sharedState);
     }
     res.json({ success: true, state: sharedState });
   });
