@@ -200,6 +200,45 @@ async function startServer() {
     }
   });
 
+  // Upload endpoint supporting base64 image or binary
+  const UPLOADS_DIR = path.join(process.cwd(), 'uploads');
+  if (!fs.existsSync(UPLOADS_DIR)) {
+    fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+  }
+  app.use('/uploads', express.static(UPLOADS_DIR));
+
+  app.post("/api/upload", (req, res) => {
+    try {
+      const { image } = req.body;
+      if (!image) {
+        return res.status(400).json({ success: false, error: "No image data provided" });
+      }
+      
+      let base64Data = image;
+      let ext = '.png';
+      if (image.startsWith('data:')) {
+        const matches = image.match(/^data:([A-Za-z-+\/]+);base64,(.+)$/);
+        if (matches && matches.length === 3) {
+          const mime = matches[1];
+          if (mime.includes('jpeg') || mime.includes('jpg')) ext = '.jpg';
+          else if (mime.includes('webp')) ext = '.webp';
+          else if (mime.includes('gif')) ext = '.gif';
+          base64Data = matches[2];
+        }
+      }
+
+      const fileName = `img-${Date.now()}-${Math.random().toString(36).substring(2, 7)}${ext}`;
+      const filePath = path.join(UPLOADS_DIR, fileName);
+      fs.writeFileSync(filePath, Buffer.from(base64Data, 'base64'));
+
+      const url = `/uploads/${fileName}`;
+      res.json({ success: true, url });
+    } catch (e: any) {
+      console.error("Upload error:", e);
+      res.status(500).json({ success: false, error: e.message || "Failed to upload image" });
+    }
+  });
+
   // Vite middleware for development
   const vite = await createViteServer({
     server: { middlewareMode: true },

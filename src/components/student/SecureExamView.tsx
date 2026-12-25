@@ -149,7 +149,7 @@ export const SecureExamView: React.FC<SecureExamViewProps> = ({
       maxScore += q.points;
       const studentAns = answers[q.id];
 
-      if (q.isMatrix) {
+      if (q.isMatrix || q.type === 'photo_question') {
         if (studentAns !== undefined && studentAns !== '' && studentAns === q.correctAnswer) {
           score += q.points;
         }
@@ -167,19 +167,16 @@ export const SecureExamView: React.FC<SecureExamViewProps> = ({
         }
       } else if (q.subtest === 'TKP') {
         tkpMax += 5;
-        if (q.options && studentAns !== undefined) {
+        if (studentAns !== undefined && studentAns !== '' && q.options) {
           const optIdx = q.options.indexOf(studentAns);
-          if (optIdx >= 0 && q.optionScores && q.optionScores[optIdx] !== undefined) {
-            tkpScore += q.optionScores[optIdx];
-            score += q.optionScores[optIdx];
-          } else {
-            tkpScore += 1;
-            score += 1;
+          if (optIdx >= 0) {
+            const letter = String.fromCharCode(65 + optIdx) as 'A' | 'B' | 'C' | 'D' | 'E';
+            const scoreVal = q.tkpScores?.[letter] ?? (q.optionScores?.[optIdx] ?? 1);
+            tkpScore += scoreVal;
+            score += scoreVal;
           }
-        } else {
-          tkpScore += 1;
-          score += 1;
         }
+        // Unanswered / empty question gives 0 points for TKP
       } else {
         if (studentAns !== undefined && studentAns !== '' && studentAns === q.correctAnswer) {
           score += q.points;
@@ -459,6 +456,51 @@ export const SecureExamView: React.FC<SecureExamViewProps> = ({
                       </div>
                     </div>
                   )}
+                </div>
+              )}
+
+              {/* Photo Question (Foto Soal Utuh A-E) Rendering */}
+              {currentQuestion.type === 'photo_question' && currentQuestion.photoQuestionUrl && (
+                <div className="space-y-6 pt-2">
+                  <div className="bg-slate-900 p-6 rounded-3xl border border-slate-700 text-center">
+                    <img
+                      src={currentQuestion.photoQuestionUrl}
+                      alt="Foto Soal"
+                      className="max-h-[480px] w-auto mx-auto object-contain rounded-2xl border border-slate-700 shadow-xl cursor-pointer hover:opacity-95 transition-all"
+                      onClick={() => window.open(currentQuestion.photoQuestionUrl, '_blank')}
+                      title="Klik untuk memperbesar gambar soal di tab baru"
+                    />
+                    <span className="text-xs text-slate-400 block mt-3">💡 Klik gambar di atas untuk memperbesar (Zoom / Tab Baru).</span>
+                  </div>
+
+                  {/* Option Buttons A-E */}
+                  <div className="space-y-3">
+                    <label className="text-xs font-bold text-slate-400 block uppercase tracking-wider">Pilih Opsi Jawaban:</label>
+                    <div className="grid grid-cols-1 sm:grid-cols-5 gap-3">
+                      {['Opsi A', 'Opsi B', 'Opsi C', 'Opsi D', 'Opsi E'].map((optLabel, oi) => {
+                        const cropUrl = currentQuestion.photoOptionCropUrls?.[oi];
+                        const isSelected = answers[currentQuestion.id] === optLabel;
+                        return (
+                          <button
+                            key={oi}
+                            onClick={() => handleAnswerChange(currentQuestion.id, optLabel)}
+                            className={`p-4 rounded-2xl border transition-all flex flex-col items-center justify-center space-y-2 ${
+                              isSelected
+                                ? 'bg-indigo-600/30 border-indigo-500 ring-2 ring-indigo-400 text-white font-bold shadow-lg'
+                                : 'bg-slate-700/50 border-slate-600 hover:bg-slate-700 text-slate-300'
+                            }`}
+                          >
+                            <span className="text-sm font-extrabold bg-slate-800 px-3 py-1 rounded-full text-indigo-300">
+                              {optLabel}
+                            </span>
+                            {cropUrl ? (
+                              <img src={cropUrl} alt={optLabel} className="h-16 w-full object-contain bg-slate-800 rounded-xl border border-slate-600 p-1" />
+                            ) : null}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 </div>
               )}
 

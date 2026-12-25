@@ -1,4 +1,4 @@
-export type QuestionType = 'multiple_choice' | 'true_false' | 'essay' | 'short_answer';
+export type QuestionType = 'multiple_choice' | 'true_false' | 'essay' | 'short_answer' | 'photo_question';
 
 export type DifficultyLevel = 'Easy' | 'Medium' | 'Hard';
 
@@ -22,6 +22,7 @@ export interface Question {
   subtest?: SubtestType;
   formation?: string;
   optionScores?: number[]; // For TKP tiered scoring e.g. [5, 4, 3, 2, 1] mapped per option index
+  tkpScores?: { A: number; B: number; C: number; D: number; E: number }; // Mandatory TKP 1-5 per option A-E
   needsReview?: boolean; // Flagged when answer key is missing/unclear
 
   // Matrix Reasoning (Penalaran Matriks 2x2 & 3x3) properties
@@ -31,6 +32,10 @@ export interface Question {
   matrixImageUrl?: string; // Optional single image for entire matrix
   optionImages?: string[]; // Array of image URLs per option (A-E)
   explanationImageUrl?: string;
+
+  // Photo Question (Foto Soal Utuh A-E) properties
+  photoQuestionUrl?: string;
+  photoOptionCropUrls?: string[]; // Optional 5 option crop images A-E
 }
 
 export interface Exam {

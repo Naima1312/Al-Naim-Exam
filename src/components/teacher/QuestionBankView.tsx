@@ -109,6 +109,30 @@ export const QuestionBankView: React.FC<QuestionBankViewProps> = ({
     return matchesSearch && matchesCategory && matchesDifficulty && matchesType && matchesSubtest;
   });
 
+  const handleImageFileValue = async (file: File, callback: (url: string) => void) => {
+    const reader = new FileReader();
+    reader.onload = async (ev) => {
+      const dataUrl = ev.target?.result as string;
+      if (!dataUrl) return;
+      try {
+        const res = await fetch('/api/upload', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ image: dataUrl }),
+        });
+        const data = await res.json();
+        if (data.success && data.url) {
+          callback(data.url);
+        } else {
+          callback(dataUrl);
+        }
+      } catch (err) {
+        callback(dataUrl);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
   const handleOpenNew = () => {
     setEditorTab('single');
     setBulkText('');
@@ -121,18 +145,21 @@ export const QuestionBankView: React.FC<QuestionBankViewProps> = ({
       type: 'multiple_choice',
       text: '',
       options: ['', '', '', '', ''],
-      correctAnswer: '',
+      correctAnswer: 'A',
       explanation: '',
       points: 5,
       track: 'SKD',
       subtest: 'TWK',
       formation: 'Analis Kebijakan',
       optionScores: [5, 4, 3, 2, 1],
+      tkpScores: { A: 5, B: 4, C: 3, D: 2, E: 1 },
       needsReview: true,
       isMatrix: false,
       matrixSize: '3x3',
       matrixCells: ['', '', '', '', '', '', '', '', '?'],
       optionImages: ['', '', '', '', ''],
+      photoQuestionUrl: '',
+      photoOptionCropUrls: ['', '', '', '', ''],
     });
     setIsEditorOpen(true);
   };
@@ -144,6 +171,9 @@ export const QuestionBankView: React.FC<QuestionBankViewProps> = ({
       options: q.options ? [...q.options] : ['', '', '', '', ''],
       matrixCells: q.matrixCells ? [...q.matrixCells] : ['', '', '', '', '', '', '', '', '?'],
       optionImages: q.optionImages ? [...q.optionImages] : ['', '', '', '', ''],
+      photoQuestionUrl: q.photoQuestionUrl || '',
+      photoOptionCropUrls: q.photoOptionCropUrls ? [...q.photoOptionCropUrls] : ['', '', '', '', ''],
+      tkpScores: q.tkpScores ? { ...q.tkpScores } : { A: 5, B: 4, C: 3, D: 2, E: 1 },
     });
     setIsEditorOpen(true);
   };
@@ -152,7 +182,16 @@ export const QuestionBankView: React.FC<QuestionBankViewProps> = ({
     e.preventDefault();
     if (!editingQuestion || !editingQuestion.text || !editingQuestion.category) return;
 
-    if (!editingQuestion.correctAnswer && editingQuestion.type !== 'essay' && !editingQuestion.isMatrix) {
+    if (editingQuestion.subtest === 'TKP') {
+      const scores = editingQuestion.tkpScores || { A: 5, B: 4, C: 3, D: 2, E: 1 };
+      for (const k of ['A', 'B', 'C', 'D', 'E'] as const) {
+        const val = Number(scores[k]);
+        if (!val || val < 1 || val > 5) {
+          alert(`Soal TKP wajib memiliki bobot 1 sampai 5 untuk setiap opsi (Opsi ${k} tidak valid / kosong).`);
+          return;
+        }
+      }
+    } else if (!editingQuestion.correctAnswer && editingQuestion.type !== 'essay' && !editingQuestion.isMatrix) {
       alert('Mohon tentukan Kunci Jawaban terlebih dahulu sebelum menyimpan soal.');
       return;
     }
@@ -163,14 +202,15 @@ export const QuestionBankView: React.FC<QuestionBankViewProps> = ({
       difficulty: (editingQuestion.difficulty as DifficultyLevel) || 'Medium',
       type: (editingQuestion.type as QuestionType) || 'multiple_choice',
       text: editingQuestion.text,
-      options: editingQuestion.type === 'multiple_choice' ? (editingQuestion.options || []).filter(o => o.trim() !== '') : undefined,
-      correctAnswer: editingQuestion.correctAnswer ?? '',
+      options: (editingQuestion.type === 'multiple_choice' || editingQuestion.subtest === 'TKP') ? (editingQuestion.options || []).filter(o => o.trim() !== '') : undefined,
+      correctAnswer: editingQuestion.subtest === 'TKP' ? 'TKP' : (editingQuestion.correctAnswer ?? ''),
       explanation: editingQuestion.explanation || '',
       points: Number(editingQuestion.points) || 5,
       track: editingQuestion.track || 'General',
       subtest: editingQuestion.subtest || 'General',
       formation: editingQuestion.formation || 'Umum',
       optionScores: editingQuestion.optionScores || [5, 4, 3, 2, 1],
+      tkpScores: editingQuestion.subtest === 'TKP' ? (editingQuestion.tkpScores || { A: 5, B: 4, C: 3, D: 2, E: 1 }) : undefined,
       needsReview: false,
       isMatrix: editingQuestion.isMatrix,
       matrixSize: editingQuestion.matrixSize,
@@ -178,6 +218,8 @@ export const QuestionBankView: React.FC<QuestionBankViewProps> = ({
       matrixImageUrl: editingQuestion.matrixImageUrl,
       optionImages: editingQuestion.optionImages,
       explanationImageUrl: editingQuestion.explanationImageUrl,
+      photoQuestionUrl: editingQuestion.photoQuestionUrl,
+      photoOptionCropUrls: editingQuestion.photoOptionCropUrls,
     });
 
     setIsEditorOpen(false);
@@ -563,6 +605,18 @@ export const QuestionBankView: React.FC<QuestionBankViewProps> = ({
                     </div>
                   )}
 
+                  {/* Photo Question Thumbnail Preview */}
+                  {q.type === 'photo_question' && q.photoQuestionUrl && (
+                    <div className="space-y-2 pt-1">
+                      <div className="bg-slate-900 p-2 rounded-xl border border-slate-700 max-w-sm">
+                        <img src={q.photoQuestionUrl} alt="Foto Soal" className="h-28 w-full object-contain rounded-lg" />
+                      </div>
+                      <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200 inline-block">
+                        Kunci Jawaban: {String(q.correctAnswer)}
+                      </span>
+                    </div>
+                  )}
+
                   {q.type === 'multiple_choice' && q.options && !q.isMatrix && (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
                       {q.options.map((opt, i) => (
@@ -777,6 +831,190 @@ export const QuestionBankView: React.FC<QuestionBankViewProps> = ({
                     placeholder="Cth: Pilihlah gambar yang tepat untuk melengkapi matriks di bawah ini..."
                   />
                 </div>
+
+                {/* TKP Scoring Panel (Mandatory 1-5 per option A-E) */}
+                {editingQuestion.subtest === 'TKP' && (
+                  <div className="bg-amber-50/70 p-5 rounded-2xl border border-amber-200 space-y-4">
+                    <div className="flex items-center justify-between">
+                      <h4 className="text-xs font-extrabold text-amber-900 uppercase tracking-wider">⚖️ Sistem Penilaian TKP Wajib (Skor 1 - 5 per Opsi A-E)</h4>
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const arr = [5, 4, 3, 2, 1].sort(() => Math.random() - 0.5);
+                            setEditingQuestion({
+                              ...editingQuestion,
+                              tkpScores: { A: arr[0], B: arr[1], C: arr[2], D: arr[3], E: arr[4] }
+                            });
+                          }}
+                          className="px-3 py-1 bg-amber-200 hover:bg-amber-300 text-amber-900 rounded-lg text-[11px] font-bold shadow-sm"
+                        >
+                          🎲 Acak Distribusi 1-5
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingQuestion({
+                              ...editingQuestion,
+                              tkpScores: { A: 5, B: 4, C: 3, D: 2, E: 1 }
+                            });
+                          }}
+                          className="px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-[11px] font-bold shadow-sm"
+                        >
+                          ⚡ Isi Cepat (5,4,3,2,1)
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="space-y-3">
+                      {['A', 'B', 'C', 'D', 'E'].map((optLetter, oIdx) => {
+                        const currentScores = editingQuestion.tkpScores || { A: 5, B: 4, C: 3, D: 2, E: 1 };
+                        const scoreVal = currentScores[optLetter as keyof typeof currentScores] || 1;
+                        const optionText = editingQuestion.options?.[oIdx] || '';
+
+                        return (
+                          <div key={optLetter} className="bg-white p-3 rounded-xl border border-amber-200 flex items-center gap-3 shadow-sm">
+                            <span className="w-8 h-8 rounded-lg bg-amber-100 text-amber-800 font-extrabold flex items-center justify-center text-xs flex-shrink-0">
+                              {optLetter}
+                            </span>
+                            <input
+                              type="text"
+                              value={optionText}
+                              onChange={e => {
+                                const newOpts = [...(editingQuestion.options || ['', '', '', '', ''])];
+                                newOpts[oIdx] = e.target.value;
+                                setEditingQuestion({ ...editingQuestion, options: newOpts });
+                              }}
+                              placeholder={`Teks Opsi ${optLetter}...`}
+                              className="flex-1 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs"
+                            />
+                            <div className="flex items-center space-x-1.5 flex-shrink-0">
+                              <span className="text-[11px] font-bold text-slate-600">Skor:</span>
+                              <select
+                                value={scoreVal}
+                                onChange={e => {
+                                  const val = parseInt(e.target.value) || 1;
+                                  const updatedScores = { ...currentScores, [optLetter]: val };
+                                  setEditingQuestion({ ...editingQuestion, tkpScores: updatedScores });
+                                }}
+                                className="px-3 py-2 bg-amber-50 border border-amber-300 rounded-xl text-xs font-bold text-amber-900"
+                              >
+                                <option value={5}>5 (Sangat Baik)</option>
+                                <option value={4}>4 (Baik)</option>
+                                <option value={3}>3 (Cukup)</option>
+                                <option value={2}>2 (Kurang)</option>
+                                <option value={1}>1 (Sangat Kurang)</option>
+                              </select>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Tipe Soal</label>
+                  <select
+                    value={editingQuestion.type || 'multiple_choice'}
+                    onChange={e => setEditingQuestion({ ...editingQuestion, type: e.target.value as QuestionType })}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold text-slate-800"
+                  >
+                    <option value="multiple_choice">Pilihan Ganda (Teks)</option>
+                    <option value="photo_question">🖼️ Foto Soal Utuh (A-E / Figural / Analogi)</option>
+                    <option value="true_false">Benar / Salah</option>
+                    <option value="short_answer">Isian Singkat</option>
+                    <option value="essay">Esai</option>
+                  </select>
+                </div>
+
+                {/* Photo Question (Foto Soal Utuh A-E) Editor Section */}
+                {editingQuestion.type === 'photo_question' && (
+                  <div className="bg-indigo-50/60 p-5 rounded-2xl border border-indigo-200 space-y-4">
+                    <h4 className="text-xs font-extrabold text-indigo-900 uppercase tracking-wider">Pengaturan Foto Soal Utuh (A-E)</h4>
+                    
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">URL / Unggah Gambar Soal Utama</label>
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          value={editingQuestion.photoQuestionUrl || ''}
+                          onChange={e => setEditingQuestion({ ...editingQuestion, photoQuestionUrl: e.target.value })}
+                          placeholder="https://... atau /uploads/..."
+                          className="flex-1 px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs"
+                        />
+                        <label className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold cursor-pointer flex items-center shadow">
+                          <span>Unggah File</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={async (e) => {
+                              const file = e.target.files?.[0];
+                              if (file) {
+                                await handleImageFileValue(file, (url) => {
+                                  setEditingQuestion({ ...editingQuestion, photoQuestionUrl: url });
+                                });
+                              }
+                            }}
+                          />
+                        </label>
+                      </div>
+
+                      {editingQuestion.photoQuestionUrl && (
+                        <div className="mt-3 bg-white p-3 rounded-xl border border-indigo-200 max-w-sm">
+                          <img src={editingQuestion.photoQuestionUrl} alt="Preview Soal" className="h-40 w-full object-contain rounded-lg bg-slate-900" />
+                        </div>
+                      )}
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-2">Kunci Jawaban Cepat (Opsi A - E)</label>
+                      <div className="flex flex-wrap gap-2">
+                        {['Opsi A', 'Opsi B', 'Opsi C', 'Opsi D', 'Opsi E'].map((optName, oi) => (
+                          <button
+                            key={oi}
+                            type="button"
+                            onClick={() => setEditingQuestion({ ...editingQuestion, correctAnswer: optName })}
+                            className={`px-4 py-2 rounded-xl border text-xs font-bold transition-all ${
+                              editingQuestion.correctAnswer === optName
+                                ? 'bg-indigo-600 text-white border-indigo-700 shadow-md'
+                                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                            }`}
+                          >
+                            {optName}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">Crop Opsi A-E Terpisah (Opsional)</label>
+                      <p className="text-[11px] text-slate-500 mb-2">Jika proktor ingin memotong gambar pilihan A, B, C, D, E secara terpisah:</p>
+                      <div className="grid grid-cols-1 sm:grid-cols-5 gap-2">
+                        {['A', 'B', 'C', 'D', 'E'].map((lbl, oIdx) => (
+                          <div key={oIdx} className="bg-white p-2.5 rounded-xl border border-slate-300 space-y-2 text-center">
+                            <span className="text-[10px] font-bold text-slate-700">Crop {lbl}</span>
+                            {editingQuestion.photoOptionCropUrls?.[oIdx] ? (
+                              <img src={editingQuestion.photoOptionCropUrls[oIdx]} alt={`Crop ${lbl}`} className="w-full h-14 object-contain bg-slate-100 rounded border" />
+                            ) : null}
+                            <input
+                              type="text"
+                              value={editingQuestion.photoOptionCropUrls?.[oIdx] || ''}
+                              onChange={e => {
+                                const crops = [...(editingQuestion.photoOptionCropUrls || ['', '', '', '', ''])];
+                                crops[oIdx] = e.target.value;
+                                setEditingQuestion({ ...editingQuestion, photoOptionCropUrls: crops });
+                              }}
+                              placeholder="URL Crop"
+                              className="w-full px-1.5 py-1 bg-slate-50 border rounded text-[10px]"
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
 
                 {/* Matrix Reasoning Editor Toggle */}
                 <div className="bg-purple-50/60 p-4 rounded-2xl border border-purple-200 space-y-4">
