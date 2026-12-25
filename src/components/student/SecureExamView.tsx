@@ -139,7 +139,6 @@ export const SecureExamView: React.FC<SecureExamViewProps> = ({
 
     const activeViolations = customViolations || violations;
 
-    // Calculate score & CPNS SKD subtotals if applicable
     let score = 0;
     let maxScore = 0;
     let twkScore = 0, twkMax = 0;
@@ -150,7 +149,11 @@ export const SecureExamView: React.FC<SecureExamViewProps> = ({
       maxScore += q.points;
       const studentAns = answers[q.id];
 
-      if (q.subtest === 'TWK') {
+      if (q.isMatrix) {
+        if (studentAns !== undefined && studentAns !== '' && studentAns === q.correctAnswer) {
+          score += q.points;
+        }
+      } else if (q.subtest === 'TWK') {
         twkMax += q.points;
         if (studentAns !== undefined && studentAns !== '' && studentAns === q.correctAnswer) {
           twkScore += q.points;
@@ -378,6 +381,11 @@ export const SecureExamView: React.FC<SecureExamViewProps> = ({
                   <span className="text-xs font-bold bg-indigo-500/20 text-indigo-300 px-3 py-1 rounded-lg border border-indigo-500/30">
                     Soal No. {currentIndex + 1} dari {examQuestions.length}
                   </span>
+                  {currentQuestion.isMatrix && (
+                    <span className="text-xs font-bold bg-purple-500/20 text-purple-300 px-3 py-1 rounded-lg border border-purple-500/30">
+                      🧩 Penalaran Matriks ({currentQuestion.matrixSize || '3x3'})
+                    </span>
+                  )}
                   {currentQuestion.subtest && (
                     <span className="text-xs font-bold bg-purple-500/20 text-purple-300 px-3 py-1 rounded-lg border border-purple-500/30">
                       Subtes: {currentQuestion.subtest}
@@ -402,7 +410,59 @@ export const SecureExamView: React.FC<SecureExamViewProps> = ({
                 {currentQuestion.text}
               </div>
 
-              {currentQuestion.type === 'multiple_choice' && currentQuestion.options && (
+              {/* Matrix Reasoning Rendering */}
+              {currentQuestion.isMatrix && currentQuestion.matrixCells && (
+                <div className="space-y-6 pt-2">
+                  <div className={`grid gap-3 bg-slate-900 p-6 rounded-3xl border border-slate-700 max-w-md mx-auto ${
+                    currentQuestion.matrixSize === '2x2' ? 'grid-cols-2' : 'grid-cols-3'
+                  }`}>
+                    {currentQuestion.matrixCells.map((cellUrl, ci) => (
+                      <div key={ci} className="aspect-square bg-slate-800 rounded-2xl border border-slate-600 flex items-center justify-center p-2 overflow-hidden shadow-inner">
+                        {cellUrl === '?' ? (
+                          <span className="text-4xl font-extrabold text-purple-400 animate-pulse">?</span>
+                        ) : cellUrl ? (
+                          <img src={cellUrl} alt={`Matriks ${ci}`} className="w-full h-full object-contain rounded-xl" />
+                        ) : (
+                          <span className="text-xs text-slate-500">Sel {ci + 1}</span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Option Images for Matrix */}
+                  {currentQuestion.optionImages && (
+                    <div className="space-y-2">
+                      <label className="text-xs font-bold text-slate-400 block uppercase tracking-wider">Pilih Gambar Opsi Jawaban:</label>
+                      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                        {['Opsi A', 'Opsi B', 'Opsi C', 'Opsi D', 'Opsi E'].map((optLabel, oi) => {
+                          const imgUrl = currentQuestion.optionImages?.[oi];
+                          const isSelected = answers[currentQuestion.id] === optLabel;
+                          return (
+                            <button
+                              key={oi}
+                              onClick={() => handleAnswerChange(currentQuestion.id, optLabel)}
+                              className={`p-3 rounded-2xl border transition-all flex flex-col items-center space-y-2 ${
+                                isSelected
+                                  ? 'bg-purple-600/30 border-purple-500 ring-2 ring-purple-400 text-white'
+                                  : 'bg-slate-700/50 border-slate-600 hover:bg-slate-700 text-slate-300'
+                              }`}
+                            >
+                              <span className="text-xs font-bold bg-slate-800 px-3 py-1 rounded-full">{optLabel}</span>
+                              {imgUrl ? (
+                                <img src={imgUrl} alt={optLabel} className="w-full h-28 object-contain bg-slate-900 rounded-xl p-1" />
+                              ) : (
+                                <span className="text-xs text-slate-400 h-28 flex items-center justify-center">Gambar {optLabel}</span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {currentQuestion.type === 'multiple_choice' && currentQuestion.options && !currentQuestion.isMatrix && (
                 <div className="space-y-3 pt-2">
                   {currentQuestion.options.map((opt, idx) => {
                     const isSelected = answers[currentQuestion.id] === opt;
@@ -447,7 +507,7 @@ export const SecureExamView: React.FC<SecureExamViewProps> = ({
                 </div>
               )}
 
-              {(currentQuestion.type === 'short_answer' || currentQuestion.type === 'essay') && (
+              {(currentQuestion.type === 'short_answer' || currentQuestion.type === 'essay') && !currentQuestion.isMatrix && (
                 <div className="pt-2">
                   <textarea
                     rows={4}

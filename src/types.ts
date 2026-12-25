@@ -23,6 +23,14 @@ export interface Question {
   formation?: string;
   optionScores?: number[]; // For TKP tiered scoring e.g. [5, 4, 3, 2, 1] mapped per option index
   needsReview?: boolean; // Flagged when answer key is missing/unclear
+
+  // Matrix Reasoning (Penalaran Matriks 2x2 & 3x3) properties
+  isMatrix?: boolean;
+  matrixSize?: '2x2' | '3x3';
+  matrixCells?: string[]; // Array of image URLs / dataURLs per cell
+  matrixImageUrl?: string; // Optional single image for entire matrix
+  optionImages?: string[]; // Array of image URLs per option (A-E)
+  explanationImageUrl?: string;
 }
 
 export interface Exam {

@@ -46,7 +46,7 @@ export const QuestionBankView: React.FC<QuestionBankViewProps> = ({
   const [bulkFormation, setBulkFormation] = useState('Analis Kebijakan Ahli Pertama');
   const [bulkDifficulty, setBulkDifficulty] = useState<DifficultyLevel>('Medium');
   const [bulkDefaultType, setBulkDefaultType] = useState<QuestionType>('multiple_choice');
-  const [bulkDefaultPoints, setBulkDefaultPoints] = useState(5); // CPNS standard points
+  const [bulkDefaultPoints, setBulkDefaultPoints] = useState(5);
   const [autoDetectType, setAutoDetectType] = useState(true);
   const [parsedPreviewQuestions, setParsedPreviewQuestions] = useState<Question[]>([]);
   const [isParsing, setIsParsing] = useState(false);
@@ -121,21 +121,30 @@ export const QuestionBankView: React.FC<QuestionBankViewProps> = ({
       type: 'multiple_choice',
       text: '',
       options: ['', '', '', '', ''],
-      correctAnswer: '', // Empty by default, not defaulting to option A
+      correctAnswer: '',
       explanation: '',
       points: 5,
       track: 'SKD',
       subtest: 'TWK',
       formation: 'Analis Kebijakan',
-      optionScores: [5, 4, 3, 2, 1], // default TKP tiered score
+      optionScores: [5, 4, 3, 2, 1],
       needsReview: true,
+      isMatrix: false,
+      matrixSize: '3x3',
+      matrixCells: ['', '', '', '', '', '', '', '', '?'],
+      optionImages: ['', '', '', '', ''],
     });
     setIsEditorOpen(true);
   };
 
   const handleOpenEdit = (q: Question) => {
     setEditorTab('single');
-    setEditingQuestion({ ...q, options: q.options ? [...q.options] : ['', '', '', '', ''] });
+    setEditingQuestion({
+      ...q,
+      options: q.options ? [...q.options] : ['', '', '', '', ''],
+      matrixCells: q.matrixCells ? [...q.matrixCells] : ['', '', '', '', '', '', '', '', '?'],
+      optionImages: q.optionImages ? [...q.optionImages] : ['', '', '', '', ''],
+    });
     setIsEditorOpen(true);
   };
 
@@ -143,7 +152,7 @@ export const QuestionBankView: React.FC<QuestionBankViewProps> = ({
     e.preventDefault();
     if (!editingQuestion || !editingQuestion.text || !editingQuestion.category) return;
 
-    if (!editingQuestion.correctAnswer && editingQuestion.type !== 'essay') {
+    if (!editingQuestion.correctAnswer && editingQuestion.type !== 'essay' && !editingQuestion.isMatrix) {
       alert('Mohon tentukan Kunci Jawaban terlebih dahulu sebelum menyimpan soal.');
       return;
     }
@@ -163,13 +172,18 @@ export const QuestionBankView: React.FC<QuestionBankViewProps> = ({
       formation: editingQuestion.formation || 'Umum',
       optionScores: editingQuestion.optionScores || [5, 4, 3, 2, 1],
       needsReview: false,
+      isMatrix: editingQuestion.isMatrix,
+      matrixSize: editingQuestion.matrixSize,
+      matrixCells: editingQuestion.matrixCells,
+      matrixImageUrl: editingQuestion.matrixImageUrl,
+      optionImages: editingQuestion.optionImages,
+      explanationImageUrl: editingQuestion.explanationImageUrl,
     });
 
     setIsEditorOpen(false);
     setEditingQuestion(null);
   };
 
-  // Robust Bulk Text Parser (Fixing answer key default bug)
   const handleParseBulkText = () => {
     if (!bulkText.trim()) {
       setParseError('Teks atau file kosong. Masukkan teks soal terlebih dahulu.');
@@ -262,7 +276,6 @@ export const QuestionBankView: React.FC<QuestionBankViewProps> = ({
           correctAnswer = lower.includes('benar') || lower.includes('true') || lower === 'b' || lower === 't';
         }
 
-        // If correct answer is missing, do not default to A. Mark needsReview = true and leave empty.
         if (!correctAnswer && qType !== 'essay') {
           needsReview = true;
           correctAnswer = '';
@@ -364,7 +377,6 @@ export const QuestionBankView: React.FC<QuestionBankViewProps> = ({
     }
   };
 
-  // Grouped by Subtest or Type
   const subtestsList: SubtestType[] = ['TWK', 'TIU', 'TKP', 'Professional', 'General'];
   const groupedBySubtest = subtestsList.map(subtest => ({
     subtest,
@@ -379,7 +391,7 @@ export const QuestionBankView: React.FC<QuestionBankViewProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
         <div>
           <h2 className="text-xl font-bold text-slate-900">Manajemen Bank Soal & Simulasi CPNS CAT</h2>
-          <p className="text-sm text-slate-500">Kelola soal SKD (TWK, TIU, TKP), SKB, input massal, dan generator AI Gemini.</p>
+          <p className="text-sm text-slate-500">Kelola soal SKD, SKB, Penalaran Matriks Figural, dan generator AI Gemini.</p>
         </div>
         <div className="flex items-center gap-3">
           <button
@@ -511,19 +523,16 @@ export const QuestionBankView: React.FC<QuestionBankViewProps> = ({
                     <span className="text-xs font-bold bg-slate-100 text-slate-700 px-2.5 py-1 rounded-lg">
                       #{index + 1}
                     </span>
+                    {q.isMatrix && (
+                      <span className="text-xs font-bold bg-purple-100 text-purple-800 px-2.5 py-1 rounded-lg border border-purple-200">
+                        🧩 Penalaran Matriks ({q.matrixSize || '3x3'})
+                      </span>
+                    )}
                     {q.subtest && (
                       <span className="text-xs font-bold bg-indigo-100 text-indigo-800 px-2.5 py-1 rounded-lg">
                         Subtes: {q.subtest}
                       </span>
                     )}
-                    {q.formation && (
-                      <span className="text-xs font-semibold bg-purple-50 text-purple-700 px-2.5 py-1 rounded-lg">
-                        Formasi: {q.formation}
-                      </span>
-                    )}
-                    <span className="text-xs font-semibold bg-slate-100 text-slate-700 px-2.5 py-1 rounded-lg">
-                      {q.category}
-                    </span>
                     <span className={`text-xs font-semibold px-2.5 py-1 rounded-lg ${
                       q.difficulty === 'Easy' ? 'bg-emerald-50 text-emerald-700' :
                       q.difficulty === 'Medium' ? 'bg-amber-50 text-amber-700' : 'bg-rose-50 text-rose-700'
@@ -533,16 +542,28 @@ export const QuestionBankView: React.FC<QuestionBankViewProps> = ({
                     <span className="text-xs font-bold text-slate-500 ml-auto md:ml-0">
                       Bobot: {q.points} Poin
                     </span>
-                    {(!q.correctAnswer && q.type !== 'essay') && (
-                      <span className="text-xs font-bold bg-rose-100 text-rose-700 px-2 py-0.5 rounded animate-pulse">
-                        ⚠️ Belum ada Kunci
-                      </span>
-                    )}
                   </div>
 
                   <p className="text-slate-900 font-medium text-base">{q.text}</p>
 
-                  {q.type === 'multiple_choice' && q.options && (
+                  {/* Matrix Thumbnail Preview */}
+                  {q.isMatrix && q.matrixCells && (
+                    <div className={`grid gap-1 bg-slate-900 p-2 rounded-xl border border-slate-700 max-w-xs ${
+                      q.matrixSize === '2x2' ? 'grid-cols-2' : 'grid-cols-3'
+                    }`}>
+                      {q.matrixCells.map((cellUrl, ci) => (
+                        <div key={ci} className="aspect-square bg-slate-800 rounded border border-slate-700 flex items-center justify-center p-1 overflow-hidden">
+                          {cellUrl === '?' ? (
+                            <span className="text-lg font-bold text-indigo-400">?</span>
+                          ) : cellUrl ? (
+                            <img src={cellUrl} alt="Sel" className="w-full h-full object-contain" />
+                          ) : null}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {q.type === 'multiple_choice' && q.options && !q.isMatrix && (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
                       {q.options.map((opt, i) => (
                         <div
@@ -554,32 +575,15 @@ export const QuestionBankView: React.FC<QuestionBankViewProps> = ({
                           }`}
                         >
                           <span className="font-bold mr-2">{String.fromCharCode(65 + i)}.</span> {opt}
-                          {q.subtest === 'TKP' && q.optionScores && q.optionScores[i] !== undefined && (
-                            <span className="float-right text-[10px] bg-indigo-100 text-indigo-800 px-1.5 py-0.5 rounded font-bold">
-                              Poin: {q.optionScores[i]}
-                            </span>
-                          )}
                         </div>
                       ))}
                     </div>
                   )}
 
-                  {q.type === 'true_false' && (
+                  {q.isMatrix && (
                     <div className="text-xs font-medium text-emerald-700 bg-emerald-50 p-2.5 rounded-xl border border-emerald-200 inline-block">
-                      Kunci Jawaban: {q.correctAnswer ? 'Benar (True)' : 'Salah (False)'}
+                      Kunci Jawaban Matriks: <strong>{String(q.correctAnswer)}</strong>
                     </div>
-                  )}
-
-                  {(q.type === 'short_answer' || q.type === 'essay') && (
-                    <div className="text-xs text-slate-600 bg-slate-50 p-3 rounded-xl border border-slate-200">
-                      <span className="font-semibold text-slate-700">Kunci Model Jawaban:</span> {String(q.correctAnswer || '(Belum diset)')}
-                    </div>
-                  )}
-
-                  {q.explanation && (
-                    <p className="text-xs text-slate-500 italic bg-slate-50/80 p-2.5 rounded-xl border border-slate-100">
-                      <strong className="text-slate-700">Pembahasan:</strong> {q.explanation}
-                    </p>
                   )}
                 </div>
 
@@ -629,43 +633,20 @@ export const QuestionBankView: React.FC<QuestionBankViewProps> = ({
                           <span className="text-xs font-bold bg-slate-100 text-slate-700 px-2.5 py-1 rounded-lg">
                             #{qIdx + 1}
                           </span>
+                          {q.isMatrix && (
+                            <span className="text-xs font-bold bg-purple-100 text-purple-800 px-2.5 py-1 rounded-lg">
+                              🧩 Matriks ({q.matrixSize})
+                            </span>
+                          )}
                           <span className="text-xs font-semibold bg-purple-50 text-purple-700 px-2.5 py-1 rounded-lg">
                             {q.formation || 'Umum'}
-                          </span>
-                          <span className={`text-xs font-semibold px-2.5 py-1 rounded-lg ${
-                            q.difficulty === 'Easy' ? 'bg-emerald-50 text-emerald-700' :
-                            q.difficulty === 'Medium' ? 'bg-amber-50 text-amber-700' : 'bg-rose-50 text-rose-700'
-                          }`}>
-                            {q.difficulty}
                           </span>
                           <span className="text-xs font-bold text-slate-500 ml-auto md:ml-0">
                             Bobot: {q.points} Poin
                           </span>
-                          {(!q.correctAnswer && q.type !== 'essay') && (
-                            <span className="text-xs font-bold bg-rose-100 text-rose-700 px-2 py-0.5 rounded animate-pulse">
-                              ⚠️ Belum ada Kunci
-                            </span>
-                          )}
                         </div>
 
                         <p className="text-slate-900 font-medium text-base">{q.text}</p>
-
-                        {q.type === 'multiple_choice' && q.options && (
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-                            {q.options.map((opt, i) => (
-                              <div
-                                key={i}
-                                className={`text-xs p-2.5 rounded-xl border ${
-                                  opt === q.correctAnswer
-                                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800 font-medium'
-                                    : 'bg-slate-50 border-slate-200 text-slate-700'
-                                }`}
-                              >
-                                <span className="font-bold mr-2">{String.fromCharCode(65 + i)}.</span> {opt}
-                              </div>
-                            ))}
-                          </div>
-                        )}
                       </div>
 
                       <div className="flex items-center space-x-2 self-end md:self-start">
@@ -741,12 +722,12 @@ export const QuestionBankView: React.FC<QuestionBankViewProps> = ({
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">Subtes CPNS / Kategori</label>
                     <select
-                      value={editingQuestion.subtest || 'TWK'}
+                      value={editingQuestion.subtest || 'TIU'}
                       onChange={e => setEditingQuestion({ ...editingQuestion, subtest: e.target.value as SubtestType, category: `SKD - ${e.target.value}` })}
                       className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm"
                     >
                       <option value="TWK">TWK (Wawasan Kebangsaan)</option>
-                      <option value="TIU">TIU (Inteligensi Umum)</option>
+                      <option value="TIU">TIU (Inteligensi Umum - Figural/Matriks)</option>
                       <option value="TKP">TKP (Karakteristik Pribadi)</option>
                       <option value="Professional">SKB Bidang</option>
                       <option value="General">Umum / Lainnya</option>
@@ -759,7 +740,6 @@ export const QuestionBankView: React.FC<QuestionBankViewProps> = ({
                       value={editingQuestion.formation || 'Analis Kebijakan'}
                       onChange={e => setEditingQuestion({ ...editingQuestion, formation: e.target.value })}
                       className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm"
-                      placeholder="Cth: Analis Hukum"
                     />
                   </div>
                   <div>
@@ -775,111 +755,7 @@ export const QuestionBankView: React.FC<QuestionBankViewProps> = ({
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Tipe Soal</label>
-                    <select
-                      value={editingQuestion.type || 'multiple_choice'}
-                      onChange={e => setEditingQuestion({ ...editingQuestion, type: e.target.value as QuestionType })}
-                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm"
-                    >
-                      <option value="multiple_choice">Pilihan Ganda</option>
-                      <option value="true_false">Benar / Salah</option>
-                      <option value="essay">Essay</option>
-                      <option value="short_answer">Jawaban Singkat</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Pertanyaan</label>
-                  <textarea
-                    required
-                    rows={3}
-                    value={editingQuestion.text || ''}
-                    onChange={e => setEditingQuestion({ ...editingQuestion, text: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                    placeholder="Tuliskan pertanyaan ujian di sini..."
-                  />
-                </div>
-
-                {editingQuestion.type === 'multiple_choice' && (
-                  <div className="space-y-3">
-                    <label className="block text-xs font-semibold text-slate-700">Pilihan Jawaban (A, B, C, D, E) & Bobot Poin</label>
-                    {editingQuestion.options?.map((opt, idx) => (
-                      <div key={idx} className="flex items-center space-x-3 bg-slate-50 p-2 rounded-xl border border-slate-200">
-                        <span className="text-xs font-bold text-slate-600 w-6">{String.fromCharCode(65 + idx)}.</span>
-                        <input
-                          type="text"
-                          value={opt}
-                          onChange={e => {
-                            const newOpts = [...(editingQuestion.options || [])];
-                            newOpts[idx] = e.target.value;
-                            setEditingQuestion({ ...editingQuestion, options: newOpts });
-                          }}
-                          className="flex-1 px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-sm"
-                          placeholder={`Pilihan ${String.fromCharCode(65 + idx)}`}
-                        />
-                        {editingQuestion.subtest === 'TKP' ? (
-                          <div className="flex items-center space-x-1">
-                            <span className="text-[10px] text-slate-500 font-semibold">Skor (1-5):</span>
-                            <input
-                              type="number"
-                              min={1}
-                              max={5}
-                              value={editingQuestion.optionScores?.[idx] || (5 - idx)}
-                              onChange={e => {
-                                const newScores = [...(editingQuestion.optionScores || [5, 4, 3, 2, 1])];
-                                newScores[idx] = Number(e.target.value);
-                                setEditingQuestion({ ...editingQuestion, optionScores: newScores });
-                              }}
-                              className="w-14 px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs font-bold text-center"
-                            />
-                          </div>
-                        ) : null}
-                      </div>
-                    ))}
-
-                    {editingQuestion.subtest !== 'TKP' ? (
-                      <div className="pt-2">
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">Kunci Jawaban Benar (Pilih dari opsi di atas)</label>
-                        <select
-                          value={String(editingQuestion.correctAnswer || '')}
-                          onChange={e => setEditingQuestion({ ...editingQuestion, correctAnswer: e.target.value })}
-                          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium text-emerald-700"
-                        >
-                          <option value="">-- Pilih Kunci Jawaban --</option>
-                          {editingQuestion.options?.map((opt, i) => (
-                            <option key={i} value={opt}>
-                              {String.fromCharCode(65 + i)}. {opt ? opt.slice(0, 60) : `(Opsi ${i+1} kosong)`}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    ) : (
-                      <p className="text-xs text-indigo-600 bg-indigo-50 p-2.5 rounded-xl border border-indigo-200">
-                        ℹ️ Soal TKP menggunakan sistem bobot bertingkat 1 sampai 5 poin per opsi jawaban.
-                      </p>
-                    )}
-                  </div>
-                )}
-
-                {editingQuestion.type === 'true_false' && (
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Kunci Jawaban Benar/Salah</label>
-                    <select
-                      value={String(editingQuestion.correctAnswer)}
-                      onChange={e => setEditingQuestion({ ...editingQuestion, correctAnswer: e.target.value === 'true' })}
-                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm"
-                    >
-                      <option value="">-- Pilih Kunci --</option>
-                      <option value="true">Benar (True)</option>
-                      <option value="false">Salah (False)</option>
-                    </select>
-                  </div>
-                )}
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Bobot Poin Soal (Default TWK/TIU: 5)</label>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Bobot Poin</label>
                     <input
                       type="number"
                       min={1}
@@ -891,13 +767,165 @@ export const QuestionBankView: React.FC<QuestionBankViewProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Pembahasan / Pembahasan CAT</label>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Pertanyaan / Instruksi Soal</label>
+                  <textarea
+                    required
+                    rows={2}
+                    value={editingQuestion.text || ''}
+                    onChange={e => setEditingQuestion({ ...editingQuestion, text: e.target.value })}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm"
+                    placeholder="Cth: Pilihlah gambar yang tepat untuk melengkapi matriks di bawah ini..."
+                  />
+                </div>
+
+                {/* Matrix Reasoning Editor Toggle */}
+                <div className="bg-purple-50/60 p-4 rounded-2xl border border-purple-200 space-y-4">
+                  <label className="flex items-center space-x-2 cursor-pointer text-sm font-bold text-purple-900">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(editingQuestion.isMatrix)}
+                      onChange={e => setEditingQuestion({
+                        ...editingQuestion,
+                        isMatrix: e.target.checked,
+                        matrixSize: editingQuestion.matrixSize || '3x3',
+                        matrixCells: editingQuestion.matrixCells || ['', '', '', '', '', '', '', '', '?'],
+                        optionImages: editingQuestion.optionImages || ['', '', '', '', ''],
+                      })}
+                      className="w-4 h-4 text-purple-600 rounded border-slate-300"
+                    />
+                    <span>Aktifkan Soal Penalaran Matriks (Matrix Reasoning 2x2 / 3x3)</span>
+                  </label>
+
+                  {editingQuestion.isMatrix && (
+                    <div className="space-y-4 pt-2 border-t border-purple-100">
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1">Ukuran Matriks</label>
+                        <select
+                          value={editingQuestion.matrixSize || '3x3'}
+                          onChange={e => {
+                            const size = e.target.value as '2x2' | '3x3';
+                            const count = size === '2x2' ? 4 : 9;
+                            const newCells = Array(count).fill('');
+                            newCells[count - 1] = '?';
+                            setEditingQuestion({ ...editingQuestion, matrixSize: size, matrixCells: newCells });
+                          }}
+                          className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-sm"
+                        >
+                          <option value="3x3">3x3 (9 Sel)</option>
+                          <option value="2x2">2x2 (4 Sel)</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-2">Sel Matriks (URL Gambar atau DataURL per Sel, sel terakhir '?' adalah target)</label>
+                        <div className={`grid gap-2 ${editingQuestion.matrixSize === '2x2' ? 'grid-cols-2' : 'grid-cols-3'}`}>
+                          {(editingQuestion.matrixCells || Array(9).fill('')).map((cellVal, cIdx) => (
+                            <div key={cIdx} className="bg-white p-3 rounded-xl border border-slate-300 space-y-2 text-center">
+                              <span className="text-[10px] font-bold text-slate-500 block">Sel #{cIdx + 1} {cIdx === (editingQuestion.matrixCells?.length || 9) - 1 ? '(Target ?)' : ''}</span>
+                              {cellVal && cellVal !== '?' ? (
+                                <img src={cellVal} alt={`Sel ${cIdx}`} className="w-full h-20 object-contain bg-slate-100 rounded-lg border" />
+                              ) : (
+                                <div className="w-full h-20 bg-slate-100 rounded-lg border flex items-center justify-center text-xs font-bold text-purple-600">
+                                  {cellVal === '?' ? '?' : 'Kosong'}
+                                </div>
+                              )}
+                              <input
+                                type="text"
+                                value={cellVal === '?' ? '?' : cellVal}
+                                onChange={e => {
+                                  const cells = [...(editingQuestion.matrixCells || [])];
+                                  cells[cIdx] = e.target.value;
+                                  setEditingQuestion({ ...editingQuestion, matrixCells: cells });
+                                }}
+                                placeholder="URL Gambar / '?'"
+                                className="w-full px-2 py-1 bg-slate-50 border rounded text-[11px]"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const cells = [...(editingQuestion.matrixCells || [])];
+                                  cells[cIdx] = '?';
+                                  setEditingQuestion({ ...editingQuestion, matrixCells: cells });
+                                }}
+                                className="text-[10px] bg-slate-200 hover:bg-slate-300 px-2 py-0.5 rounded font-bold"
+                              >
+                                Jadikan Target (?)
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-2">Gambar Pilihan Jawaban (Opsi A - E)</label>
+                        <div className="grid grid-cols-1 sm:grid-cols-5 gap-3">
+                          {['A', 'B', 'C', 'D', 'E'].map((lbl, oIdx) => (
+                            <div key={oIdx} className="bg-white p-3 rounded-xl border border-slate-300 space-y-2 text-center">
+                              <span className="text-xs font-bold text-slate-700">Opsi {lbl}</span>
+                              {editingQuestion.optionImages?.[oIdx] ? (
+                                <img src={editingQuestion.optionImages[oIdx]} alt={`Opsi ${lbl}`} className="w-full h-20 object-contain bg-slate-100 rounded-lg border" />
+                              ) : (
+                                <div className="w-full h-20 bg-slate-100 rounded-lg border flex items-center justify-center text-[10px] text-slate-400">
+                                  Belum ada
+                                </div>
+                              )}
+                              <input
+                                type="text"
+                                value={editingQuestion.optionImages?.[oIdx] || ''}
+                                onChange={e => {
+                                  const optImgs = [...(editingQuestion.optionImages || ['', '', '', '', ''])];
+                                  optImgs[oIdx] = e.target.value;
+                                  setEditingQuestion({ ...editingQuestion, optionImages: optImgs });
+                                }}
+                                placeholder="URL Gambar Opsi"
+                                className="w-full px-2 py-1 bg-slate-50 border rounded text-[11px]"
+                              />
+                            </div>
+                          ))}
+                        </div>
+
+                        <div className="mt-3">
+                          <label className="block text-xs font-semibold text-slate-700 mb-1">Kunci Jawaban Matriks (Pilih Opsi yang Benar)</label>
+                          <select
+                            value={String(editingQuestion.correctAnswer || '')}
+                            onChange={e => setEditingQuestion({ ...editingQuestion, correctAnswer: e.target.value })}
+                            className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-sm font-bold text-emerald-700"
+                          >
+                            <option value="">-- Pilih Kunci Jawaban (Opsi A-E) --</option>
+                            {['Opsi A', 'Opsi B', 'Opsi C', 'Opsi D', 'Opsi E'].map((optName, oi) => (
+                              <option key={oi} value={optName}>
+                                {optName} {editingQuestion.optionImages?.[oi] ? '(Ada Gambar)' : ''}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {!editingQuestion.isMatrix && (
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Kunci Jawaban</label>
+                    <input
+                      type="text"
+                      required
+                      value={String(editingQuestion.correctAnswer || '')}
+                      onChange={e => setEditingQuestion({ ...editingQuestion, correctAnswer: e.target.value })}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm"
+                      placeholder="Masukkan kunci jawaban..."
+                    />
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Pembahasan / Penjelasan</label>
                   <textarea
                     rows={2}
                     value={editingQuestion.explanation || ''}
                     onChange={e => setEditingQuestion({ ...editingQuestion, explanation: e.target.value })}
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm"
-                    placeholder="Penjelasan pembahasan soal..."
+                    placeholder="Penjelasan pola matriks atau pembahasan soal..."
                   />
                 </div>
 
@@ -929,7 +957,6 @@ export const QuestionBankView: React.FC<QuestionBankViewProps> = ({
                   </div>
                 )}
 
-                {/* Bulk Configuration Settings */}
                 <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 grid grid-cols-1 sm:grid-cols-4 gap-4">
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">Subtes CPNS</label>
@@ -963,68 +990,15 @@ export const QuestionBankView: React.FC<QuestionBankViewProps> = ({
                       className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm"
                     />
                   </div>
-                  <div className="flex items-center pt-5">
-                    <label className="flex items-center space-x-2 cursor-pointer text-xs font-medium text-slate-700">
-                      <input
-                        type="checkbox"
-                        checked={autoDetectType}
-                        onChange={e => setAutoDetectType(e.target.checked)}
-                        className="w-4 h-4 text-indigo-600 rounded border-slate-300"
-                      />
-                      <span>Deteksi Otomatis Tipe Soal</span>
-                    </label>
-                  </div>
                 </div>
 
-                {editorTab === 'bulk_file' ? (
-                  <div className="border-2 border-dashed border-slate-300 rounded-2xl p-8 text-center bg-slate-50 space-y-3">
-                    <UploadCloud className="w-10 h-10 text-indigo-500 mx-auto" />
-                    <div>
-                      <h4 className="text-sm font-bold text-slate-900">Pilih File Teks atau JSON Soal</h4>
-                      <p className="text-xs text-slate-500">Mendukung file .txt, .json</p>
-                    </div>
-                    <label className="cursor-pointer inline-flex items-center px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold shadow">
-                      <span>Browse File</span>
-                      <input
-                        type="file"
-                        accept=".txt,.json,.md,.csv"
-                        onChange={handleFileUpload}
-                        className="hidden"
-                      />
-                    </label>
-                  </div>
-                ) : null}
-
                 <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="text-xs font-semibold text-slate-700">Paste Banyak Soal (Textarea)</label>
-                    <button
-                      type="button"
-                      onClick={() => setBulkText(`1. Pancasila sebagai dasar negara disahkan pada tanggal?
-A. 1 Juni 1945
-B. 18 Agustus 1945
-C. 17 Agustus 1945
-D. 29 Mei 1945
-Kunci: 18 Agustus 1945
-Poin: 5
-
-2. Nilai kebangsaan yang terkandung dalam pembukaan UUD 1945 adalah?
-A. Egoisme
-B. Patriotisme
-C. Individualisme
-D. Apatisme
-Kunci: B
-Poin: 5`)}
-                      className="text-[11px] text-indigo-600 hover:underline font-semibold"
-                    >
-                      Muat Contoh Format Soal CPNS ✓
-                    </button>
-                  </div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Paste Banyak Soal (Textarea)</label>
                   <textarea
                     rows={8}
                     value={bulkText}
                     onChange={e => setBulkText(e.target.value)}
-                    placeholder={`Tempel soal di sini:\n1. Pertanyaan?\nA. Opsi A\nB. Opsi B\nC. Opsi C\nD. Opsi D\nKunci: B\nPoin: 5`}
+                    placeholder={`Tempel soal di sini...\n1. Pertanyaan?\nA. Opsi A\nB. Opsi B\nKunci: B\nPoin: 5`}
                     className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   />
                 </div>
@@ -1041,7 +1015,6 @@ Poin: 5`)}
                   </button>
                 </div>
 
-                {/* Preview Table with Inline Answer Key Dropdowns */}
                 {parsedPreviewQuestions.length > 0 && (
                   <div className="space-y-4 pt-4 border-t border-slate-100">
                     <h4 className="text-sm font-bold text-slate-900">Pratinjau Hasil Parsing & Atur Kunci Jawaban</h4>
