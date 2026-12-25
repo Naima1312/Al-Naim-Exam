@@ -2,6 +2,12 @@ export type QuestionType = 'multiple_choice' | 'true_false' | 'essay' | 'short_a
 
 export type DifficultyLevel = 'Easy' | 'Medium' | 'Hard';
 
+export type TrackType = 'SKD' | 'SKB' | 'General';
+
+export type SubtestType = 'TWK' | 'TIU' | 'TKP' | 'Professional' | 'General';
+
+export type ExamModeType = 'Ujian Sekolah' | 'Simulasi CPNS - SKD' | 'Simulasi CPNS - SKB' | 'Paket Gabungan (SKD + SKB)';
+
 export interface Question {
   id: string;
   category: string;
@@ -12,6 +18,11 @@ export interface Question {
   correctAnswer: string | boolean; // Option text or true/false or model answer
   explanation: string;
   points: number;
+  track?: TrackType;
+  subtest?: SubtestType;
+  formation?: string;
+  optionScores?: number[]; // For TKP tiered scoring e.g. [5, 4, 3, 2, 1] mapped per option index
+  needsReview?: boolean; // Flagged when answer key is missing/unclear
 }
 
 export interface Exam {
@@ -32,6 +43,20 @@ export interface Exam {
   examCode: string;
   approvalPin?: string;
   requiresApproval?: boolean;
+  examMode?: ExamModeType;
+  formation?: string;
+  track?: TrackType;
+  passingGrades?: {
+    TWK: number;
+    TIU: number;
+    TKP: number;
+    Total?: number;
+  };
+  skbComponents?: {
+    name: string;
+    weightPercentage: number;
+  }[];
+  practiceMode?: boolean; // No lockdown vs proctored
 }
 
 export interface ProctorViolation {
@@ -63,6 +88,14 @@ export interface ExamAttempt {
   violations: ProctorViolation[];
   essayGradingStatus: 'Pending' | 'Completed';
   aiFeedback?: string;
+  subtestScores?: {
+    TWK: { score: number; max: number; passed: boolean };
+    TIU: { score: number; max: number; passed: boolean };
+    TKP: { score: number; max: number; passed: boolean };
+  };
+  nonCatScores?: Record<string, number>; // componentName -> score (0-100)
+  finalWeightedScore?: number;
+  isPassedCPNS?: boolean;
 }
 
 export interface StudentProfile {

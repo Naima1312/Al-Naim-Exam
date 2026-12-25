@@ -36,50 +36,51 @@ export const SecureExamView: React.FC<SecureExamViewProps> = ({
 
   const containerRef = useRef<HTMLDivElement>(null);
 
-  // Request fullscreen on mount
+  // Request fullscreen on mount (unless practice mode)
   useEffect(() => {
-    if (containerRef.current && containerRef.current.requestFullscreen) {
-      containerRef.current.requestFullscreen().catch(err => {
-        console.warn("Fullscreen request failed or restricted:", err);
-      });
+    if (!exam.practiceMode) {
+      if (containerRef.current && containerRef.current.requestFullscreen) {
+        containerRef.current.requestFullscreen().catch(err => {
+          console.warn("Fullscreen request failed or restricted:", err);
+        });
+      }
+
+      const handleVisibilityChange = () => {
+        if (document.hidden) {
+          recordViolation('tab_switch', 'Peserta meninggalkan tab ujian atau meminimalkan browser.');
+        }
+      };
+
+      const handleWindowBlur = () => {
+        recordViolation('blur_focus', 'Jendela ujian kehilangan fokus (focus lost / alt-tab).');
+      };
+
+      const handleFullscreenChange = () => {
+        if (!document.fullscreenElement) {
+          recordViolation('fullscreen_exit', 'Peserta keluar dari mode layar penuh (fullscreen exit).');
+        }
+      };
+
+      const handleCopyPaste = (e: ClipboardEvent) => {
+        e.preventDefault();
+        recordViolation('copy_paste_attempt', 'Terdeteksi percobaan copy/paste atau pintasan keyboard terlarang.');
+      };
+
+      document.addEventListener('visibilitychange', handleVisibilityChange);
+      window.addEventListener('blur', handleWindowBlur);
+      document.addEventListener('fullscreenchange', handleFullscreenChange);
+      document.addEventListener('copy', handleCopyPaste);
+      document.addEventListener('paste', handleCopyPaste);
+
+      return () => {
+        document.removeEventListener('visibilitychange', handleVisibilityChange);
+        window.removeEventListener('blur', handleWindowBlur);
+        document.removeEventListener('fullscreenchange', handleFullscreenChange);
+        document.removeEventListener('copy', handleCopyPaste);
+        document.removeEventListener('paste', handleCopyPaste);
+      };
     }
-
-    // Tab switch & blur detection (Anti-cheat proctoring) - ensuring violations increment reliably
-    const handleVisibilityChange = () => {
-      if (document.hidden) {
-        recordViolation('tab_switch', 'Peserta meninggalkan tab ujian atau meminimalkan browser.');
-      }
-    };
-
-    const handleWindowBlur = () => {
-      recordViolation('blur_focus', 'Jendela ujian kehilangan fokus (focus lost / alt-tab).');
-    };
-
-    const handleFullscreenChange = () => {
-      if (!document.fullscreenElement) {
-        recordViolation('fullscreen_exit', 'Peserta keluar dari mode layar penuh (fullscreen exit).');
-      }
-    };
-
-    const handleCopyPaste = (e: ClipboardEvent) => {
-      e.preventDefault();
-      recordViolation('copy_paste_attempt', 'Terdeteksi percobaan copy/paste atau pintasan keyboard terlarang.');
-    };
-
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-    window.addEventListener('blur', handleWindowBlur);
-    document.addEventListener('fullscreenchange', handleFullscreenChange);
-    document.addEventListener('copy', handleCopyPaste);
-    document.addEventListener('paste', handleCopyPaste);
-
-    return () => {
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-      window.removeEventListener('blur', handleWindowBlur);
-      document.removeEventListener('fullscreenchange', handleFullscreenChange);
-      document.removeEventListener('copy', handleCopyPaste);
-      document.removeEventListener('paste', handleCopyPaste);
-    };
-  }, []);
+  }, [exam.practiceMode]);
 
   // Timer countdown with auto-submit on timeout
   useEffect(() => {
@@ -100,7 +101,7 @@ export const SecureExamView: React.FC<SecureExamViewProps> = ({
   }, [isSubmitted, answers]);
 
   const recordViolation = (type: ProctorViolation['type'], message: string) => {
-    if (isSubmitted) return;
+    if (isSubmitted || exam.practiceMode) return;
 
     const newViolation: ProctorViolation = {
       id: `v-${Date.now()}-${Math.random()}`,
@@ -138,30 +139,70 @@ export const SecureExamView: React.FC<SecureExamViewProps> = ({
 
     const activeViolations = customViolations || violations;
 
-    // Calculate score
+    // Calculate score & CPNS SKD subtotals if applicable
     let score = 0;
     let maxScore = 0;
+    let twkScore = 0, twkMax = 0;
+    let tiuScore = 0, tiuMax = 0;
+    let tkpScore = 0, tkpMax = 0;
 
     examQuestions.forEach(q => {
       maxScore += q.points;
       const studentAns = answers[q.id];
-      if (studentAns !== undefined && studentAns !== '') {
-        if (q.type === 'multiple_choice' && studentAns === q.correctAnswer) {
+
+      if (q.subtest === 'TWK') {
+        twkMax += q.points;
+        if (studentAns !== undefined && studentAns !== '' && studentAns === q.correctAnswer) {
+          twkScore += q.points;
           score += q.points;
-        } else if (q.type === 'true_false' && studentAns === q.correctAnswer) {
+        }
+      } else if (q.subtest === 'TIU') {
+        tiuMax += q.points;
+        if (studentAns !== undefined && studentAns !== '' && studentAns === q.correctAnswer) {
+          tiuScore += q.points;
           score += q.points;
-        } else if (q.type === 'short_answer' && String(studentAns).trim().toLowerCase() === String(q.correctAnswer).trim().toLowerCase()) {
+        }
+      } else if (q.subtest === 'TKP') {
+        tkpMax += 5;
+        if (q.options && studentAns !== undefined) {
+          const optIdx = q.options.indexOf(studentAns);
+          if (optIdx >= 0 && q.optionScores && q.optionScores[optIdx] !== undefined) {
+            tkpScore += q.optionScores[optIdx];
+            score += q.optionScores[optIdx];
+          } else {
+            tkpScore += 1;
+            score += 1;
+          }
+        } else {
+          tkpScore += 1;
+          score += 1;
+        }
+      } else {
+        if (studentAns !== undefined && studentAns !== '' && studentAns === q.correctAnswer) {
           score += q.points;
         }
       }
     });
 
     const percentage = maxScore > 0 ? Math.round((score / maxScore) * 100) : 0;
-    const passed = percentage >= exam.passingScore;
+    
+    const passingGrades = exam.passingGrades || { TWK: 65, TIU: 80, TKP: 166 };
+    const twkPassed = twkScore >= passingGrades.TWK;
+    const tiuPassed = tiuScore >= passingGrades.TIU;
+    const tkpPassed = tkpScore >= passingGrades.TKP;
+    const totalPassed = score >= exam.passingScore;
+    
+    const passed = exam.examMode?.includes('CPNS') ? (twkPassed && tiuPassed && tkpPassed && totalPassed) : (score >= exam.passingScore);
 
     if (passed && !isTerminated) {
       confetti({ particleCount: 100, spread: 70, origin: { y: 0.6 } });
     }
+
+    const subtestScores = exam.examMode?.includes('CPNS') ? {
+      TWK: { score: twkScore, max: twkMax || 150, passed: twkPassed },
+      TIU: { score: tiuScore, max: tiuMax || 175, passed: tiuPassed },
+      TKP: { score: tkpScore, max: tkpMax || 225, passed: tkpPassed },
+    } : undefined;
 
     const attempt: ExamAttempt = {
       id: `att-${Date.now()}`,
@@ -181,60 +222,13 @@ export const SecureExamView: React.FC<SecureExamViewProps> = ({
       violationsCount: activeViolations.length,
       violations: activeViolations,
       essayGradingStatus: 'Pending',
+      subtestScores,
+      isPassedCPNS: passed,
     };
 
     setResultAttempt(attempt);
     onFinishExam(attempt);
   };
-
-  const currentQ = examQuestions[currentIndex];
-
-  if (isSubmitted && resultAttempt) {
-    return (
-      <div className="max-w-4xl mx-auto px-4 py-12">
-        <div className="bg-white rounded-3xl shadow-xl border border-slate-100 p-8 text-center space-y-6">
-          <div className={`w-20 h-20 rounded-full mx-auto flex items-center justify-center ${
-            resultAttempt.passed ? 'bg-emerald-100 text-emerald-600' : 'bg-rose-100 text-rose-600'
-          }`}>
-            {resultAttempt.passed ? <CheckCircle2 className="w-10 h-10" /> : <AlertTriangle className="w-10 h-10" />}
-          </div>
-
-          <div className="space-y-2">
-            <h2 className="text-2xl font-bold text-slate-900">Ujian Telah Selesai & Dikumpulkan</h2>
-            <p className="text-sm text-slate-500">Hasil pengerjaan Anda telah dienkripsi dan dikirim ke sistem server CBT.</p>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 max-w-lg mx-auto py-4">
-            <div className="bg-slate-50 p-4 rounded-2xl border border-slate-100">
-              <span className="text-xs text-slate-500 block">Nilai Akhir</span>
-              <span className="text-2xl font-bold text-slate-900">{resultAttempt.percentage}%</span>
-            </div>
-            <div className="bg-slate-50 p-4 rounded-2xl border border-slate-100">
-              <span className="text-xs text-slate-500 block">Status KKM</span>
-              <span className={`text-base font-bold ${resultAttempt.passed ? 'text-emerald-600' : 'text-rose-600'}`}>
-                {resultAttempt.passed ? 'LULUS' : 'REMEDIAL'}
-              </span>
-            </div>
-            <div className="bg-slate-50 p-4 rounded-2xl border border-slate-100">
-              <span className="text-xs text-slate-500 block">Pelanggaran</span>
-              <span className={`text-base font-bold ${resultAttempt.violationsCount > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
-                {resultAttempt.violationsCount} Kali
-              </span>
-            </div>
-          </div>
-
-          <div className="pt-4">
-            <button
-              onClick={onExit}
-              className="px-6 py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-semibold shadow transition-all text-sm"
-            >
-              Kembali ke Portal Ujian
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
 
   const formatTime = (seconds: number) => {
     const m = Math.floor(seconds / 60);
@@ -242,24 +236,110 @@ export const SecureExamView: React.FC<SecureExamViewProps> = ({
     return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
   };
 
+  if (isSubmitted && resultAttempt) {
+    return (
+      <div className="max-w-3xl mx-auto py-12 px-4">
+        <div className="bg-white rounded-3xl shadow-xl border border-slate-100 p-8 text-center space-y-6">
+          <div className={`w-20 h-20 mx-auto rounded-full flex items-center justify-center ${
+            resultAttempt.passed ? 'bg-emerald-100 text-emerald-600' : 'bg-rose-100 text-rose-600'
+          }`}>
+            <CheckCircle2 className="w-10 h-10" />
+          </div>
+
+          <div>
+            <h2 className="text-2xl font-bold text-slate-900">Ujian Telah Selesai & Diserahkan!</h2>
+            <p className="text-sm text-slate-500 mt-1">{exam.title} - {exam.formation || ''}</p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-slate-50 p-6 rounded-2xl border border-slate-200">
+            <div>
+              <span className="text-xs text-slate-400 block">Total Skor CAT</span>
+              <span className="text-3xl font-extrabold text-slate-900">{resultAttempt.score}</span>
+            </div>
+            <div>
+              <span className="text-xs text-slate-400 block">Persentase</span>
+              <span className="text-3xl font-extrabold text-indigo-600">{resultAttempt.percentage}%</span>
+            </div>
+            <div>
+              <span className="text-xs text-slate-400 block">Status Kelulusan SKD / KKM</span>
+              <span className={`text-sm font-bold px-3 py-1 rounded-full inline-block mt-1 ${
+                resultAttempt.passed ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'
+              }`}>
+                {resultAttempt.passed ? 'MEMENUHI SYARAT (LULUS) ✓' : 'TIDAK LULUS ✕'}
+              </span>
+            </div>
+          </div>
+
+          {resultAttempt.subtestScores && (
+            <div className="space-y-3 bg-indigo-50/60 p-6 rounded-2xl border border-indigo-100 text-left">
+              <h4 className="text-sm font-bold text-indigo-900">Rincian Skor Subtes SKD CAT CPNS:</h4>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="bg-white p-4 rounded-xl border border-indigo-100">
+                  <span className="text-xs font-semibold text-slate-500 block">TWK (Wawasan Kebangsaan)</span>
+                  <div className="flex items-baseline justify-between mt-1">
+                    <span className="text-2xl font-bold text-slate-900">{resultAttempt.subtestScores.TWK.score}</span>
+                    <span className={`text-xs font-bold px-2 py-0.5 rounded ${resultAttempt.subtestScores.TWK.passed ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}`}>
+                      {resultAttempt.subtestScores.TWK.passed ? 'Lulus (Min 65)' : 'Tidak Lulus'}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="bg-white p-4 rounded-xl border border-indigo-100">
+                  <span className="text-xs font-semibold text-slate-500 block">TIU (Inteligensi Umum)</span>
+                  <div className="flex items-baseline justify-between mt-1">
+                    <span className="text-2xl font-bold text-slate-900">{resultAttempt.subtestScores.TIU.score}</span>
+                    <span className={`text-xs font-bold px-2 py-0.5 rounded ${resultAttempt.subtestScores.TIU.passed ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}`}>
+                      {resultAttempt.subtestScores.TIU.passed ? 'Lulus (Min 80)' : 'Tidak Lulus'}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="bg-white p-4 rounded-xl border border-indigo-100">
+                  <span className="text-xs font-semibold text-slate-500 block">TKP (Karakteristik Pribadi)</span>
+                  <div className="flex items-baseline justify-between mt-1">
+                    <span className="text-2xl font-bold text-slate-900">{resultAttempt.subtestScores.TKP.score}</span>
+                    <span className={`text-xs font-bold px-2 py-0.5 rounded ${resultAttempt.subtestScores.TKP.passed ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}`}>
+                      {resultAttempt.subtestScores.TKP.passed ? 'Lulus (Min 166)' : 'Tidak Lulus'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div className="pt-4">
+            <button
+              onClick={onExit}
+              className="px-8 py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-2xl text-sm font-bold shadow-lg transition-all"
+            >
+              Kembali ke Portal Peserta
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const currentQuestion = examQuestions[currentIndex];
+
   return (
-    <div ref={containerRef} className="fixed inset-0 bg-slate-950 z-50 flex flex-col overflow-hidden text-slate-900 select-none">
+    <div ref={containerRef} className="min-h-screen bg-slate-900 text-slate-100 flex flex-col select-none">
       
-      {/* Top Header Bar */}
-      <div className="bg-slate-900 text-white px-6 py-3.5 flex items-center justify-between border-b border-slate-800 shadow-md">
+      {/* Top Navbar */}
+      <header className="bg-slate-800 border-b border-slate-700 px-6 py-4 flex items-center justify-between">
         <div className="flex items-center space-x-3">
           <div className="bg-indigo-600 p-2 rounded-xl text-white">
-            <Lock className="w-5 h-5" />
+            <ShieldCheck className="w-5 h-5" />
           </div>
           <div>
-            <h1 className="font-bold text-sm sm:text-base">{exam.title}</h1>
-            <p className="text-xs text-slate-400">Peserta: {studentName} — Lockdown Secure Mode</p>
+            <h1 className="text-sm font-bold text-white">{exam.title}</h1>
+            <p className="text-xs text-slate-400">Peserta: {studentName} {exam.formation ? `| Formasi: ${exam.formation}` : ''}</p>
           </div>
         </div>
 
         <div className="flex items-center space-x-4">
-          <div className={`flex items-center space-x-2 px-4 py-2 rounded-xl text-sm font-bold ${
-            timeLeft < 300 ? 'bg-rose-600 text-white animate-pulse' : 'bg-slate-800 text-emerald-400 border border-slate-700'
+          <div className={`flex items-center space-x-2 px-4 py-2 rounded-xl border text-sm font-mono font-bold ${
+            timeLeft < 300 ? 'bg-rose-950/60 border-rose-800 text-rose-400 animate-pulse' : 'bg-slate-700/60 border-slate-600 text-indigo-300'
           }`}>
             <Clock className="w-4 h-4" />
             <span>Sisa Waktu: {formatTime(timeLeft)}</span>
@@ -267,224 +347,188 @@ export const SecureExamView: React.FC<SecureExamViewProps> = ({
 
           <button
             onClick={() => {
-              if (window.confirm('Apakah Anda yakin ingin mengumpulkan ujian sekarang?')) {
-                handleSubmitExam(false);
+              if (window.confirm('Yakin ingin mengakhiri ujian dan menyerahkan jawaban?')) {
+                handleSubmitExam();
               }
             }}
-            className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold shadow transition-all"
+            className="flex items-center space-x-1.5 px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow transition-all"
           >
-            Kumpulkan Ujian
+            <Send className="w-3.5 h-3.5" />
+            <span>Selesai & Kumpulkan</span>
           </button>
         </div>
-      </div>
+      </header>
 
-      {/* Warning Toast Notification */}
       {warningMessage && (
-        <div className="bg-rose-600 text-white px-4 py-3 flex items-center justify-between shadow-lg z-50 animate-bounce">
-          <div className="flex items-center space-x-2 text-sm font-bold">
-            <AlertTriangle className="w-5 h-5" />
-            <span>{warningMessage}</span>
-          </div>
-          <button
-            onClick={() => setWarningMessage(null)}
-            className="text-xs bg-white/20 hover:bg-white/30 px-3 py-1 rounded-lg font-semibold transition-colors"
-          >
-            Tutup Peringatan
-          </button>
+        <div className="bg-amber-500 text-slate-950 text-xs px-6 py-2.5 font-bold flex items-center justify-between animate-bounce">
+          <span>{warningMessage}</span>
+          <button onClick={() => setWarningMessage(null)} className="underline font-bold">Tutup</button>
         </div>
       )}
 
-      {/* Main Content Workspace */}
-      <div className="flex-1 flex flex-col md:flex-row overflow-hidden bg-slate-100">
+      {/* Main Content Area */}
+      <div className="flex-1 max-w-7xl w-full mx-auto p-6 grid grid-cols-1 lg:grid-cols-4 gap-6">
         
-        {/* Question Area */}
-        <div className="flex-1 p-6 md:p-10 overflow-y-auto flex flex-col justify-between">
-          {currentQ ? (
-            <div className="max-w-3xl mx-auto w-full space-y-6">
-              
-              {/* Question Meta */}
-              <div className="flex items-center justify-between bg-white p-4 rounded-2xl shadow-sm border border-slate-200">
+        {/* Question Panel */}
+        <div className="lg:col-span-3 bg-slate-800/90 border border-slate-700 rounded-3xl p-8 flex flex-col justify-between space-y-6 shadow-xl">
+          {currentQuestion ? (
+            <div className="space-y-6">
+              <div className="flex items-center justify-between">
                 <div className="flex items-center space-x-2">
-                  <span className="text-xs font-bold bg-indigo-50 text-indigo-700 px-3 py-1 rounded-xl">
+                  <span className="text-xs font-bold bg-indigo-500/20 text-indigo-300 px-3 py-1 rounded-lg border border-indigo-500/30">
                     Soal No. {currentIndex + 1} dari {examQuestions.length}
                   </span>
-                  <span className="text-xs font-semibold bg-slate-100 text-slate-700 px-3 py-1 rounded-xl">
-                    {currentQ.points} Poin
-                  </span>
+                  {currentQuestion.subtest && (
+                    <span className="text-xs font-bold bg-purple-500/20 text-purple-300 px-3 py-1 rounded-lg border border-purple-500/30">
+                      Subtes: {currentQuestion.subtest}
+                    </span>
+                  )}
+                  <span className="text-xs text-slate-400 font-medium">Bobot: {currentQuestion.points} Poin</span>
                 </div>
                 <button
-                  onClick={() => toggleBookmark(currentQ.id)}
-                  className={`flex items-center space-x-1 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all border ${
-                    bookmarks[currentQ.id]
-                      ? 'bg-amber-50 border-amber-200 text-amber-700'
-                      : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                  onClick={() => toggleBookmark(currentQuestion.id)}
+                  className={`flex items-center space-x-1 px-3 py-1 rounded-lg text-xs font-semibold border transition-all ${
+                    bookmarks[currentQuestion.id]
+                      ? 'bg-amber-500/20 border-amber-500/40 text-amber-300'
+                      : 'bg-slate-700 border-slate-600 text-slate-400 hover:text-white'
                   }`}
                 >
                   <Bookmark className="w-3.5 h-3.5" />
-                  <span>{bookmarks[currentQ.id] ? 'Ditandai Ragu-ragu' : 'Tandai Ragu'}</span>
+                  <span>{bookmarks[currentQuestion.id] ? 'Ditandai Ragu-ragu' : 'Tandai Ragu'}</span>
                 </button>
               </div>
 
-              {/* Question Text */}
-              <div className="bg-white p-6 md:p-8 rounded-3xl shadow-sm border border-slate-200 space-y-6">
-                <p className="text-base md:text-lg font-medium text-slate-900 leading-relaxed">
-                  {currentQ.text}
-                </p>
-
-                {/* Multiple Choice Options (Supports up to 5 options A, B, C, D, E) */}
-                {currentQ.type === 'multiple_choice' && currentQ.options && (
-                  <div className="space-y-3 pt-2">
-                    {currentQ.options.map((opt, idx) => {
-                      const isSelected = answers[currentQ.id] === opt;
-                      return (
-                        <label
-                          key={idx}
-                          onClick={() => handleAnswerChange(currentQ.id, opt)}
-                          className={`flex items-center space-x-3 p-4 rounded-2xl border cursor-pointer transition-all ${
-                            isSelected
-                              ? 'bg-indigo-50 border-indigo-600 text-indigo-900 shadow-sm'
-                              : 'bg-slate-50/70 border-slate-200 text-slate-700 hover:bg-slate-100'
-                          }`}
-                        >
-                          <div className={`w-7 h-7 rounded-xl flex items-center justify-center font-bold text-xs ${
-                            isSelected ? 'bg-indigo-600 text-white' : 'bg-slate-200 text-slate-700'
-                          }`}>
-                            {String.fromCharCode(65 + idx)}
-                          </div>
-                          <span className="text-sm font-medium flex-1">{opt}</span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                )}
-
-                {/* True / False */}
-                {currentQ.type === 'true_false' && (
-                  <div className="grid grid-cols-2 gap-4 pt-2">
-                    {[true, false].map((val, idx) => {
-                      const isSelected = answers[currentQ.id] === val;
-                      return (
-                        <button
-                          key={idx}
-                          type="button"
-                          onClick={() => handleAnswerChange(currentQ.id, val)}
-                          className={`p-4 rounded-2xl border text-sm font-bold transition-all ${
-                            isSelected
-                              ? 'bg-indigo-600 text-white border-indigo-600 shadow-md'
-                              : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
-                          }`}
-                        >
-                          {val ? 'BENAR (TRUE)' : 'SALAH (FALSE)'}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-
-                {/* Short Answer / Essay */}
-                {(currentQ.type === 'short_answer' || currentQ.type === 'essay') && (
-                  <div className="pt-2">
-                    <textarea
-                      rows={4}
-                      value={answers[currentQ.id] || ''}
-                      onChange={e => handleAnswerChange(currentQ.id, e.target.value)}
-                      placeholder="Ketik jawaban Anda di sini..."
-                      className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                    />
-                  </div>
-                )}
+              <div className="text-lg font-medium text-white leading-relaxed">
+                {currentQuestion.text}
               </div>
 
-              {/* Navigation Footer */}
-              <div className="flex items-center justify-between pt-2">
-                <button
-                  onClick={() => setCurrentIndex(prev => Math.max(0, prev - 1))}
-                  disabled={currentIndex === 0}
-                  className="flex items-center space-x-1 px-5 py-2.5 bg-white border border-slate-200 disabled:opacity-40 rounded-xl text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50 transition-all"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                  <span>Sebelumnya</span>
-                </button>
+              {currentQuestion.type === 'multiple_choice' && currentQuestion.options && (
+                <div className="space-y-3 pt-2">
+                  {currentQuestion.options.map((opt, idx) => {
+                    const isSelected = answers[currentQuestion.id] === opt;
+                    return (
+                      <button
+                        key={idx}
+                        onClick={() => handleAnswerChange(currentQuestion.id, opt)}
+                        className={`w-full text-left p-4 rounded-2xl border transition-all flex items-center space-x-3 ${
+                          isSelected
+                            ? 'bg-indigo-600/30 border-indigo-500 text-white shadow-lg'
+                            : 'bg-slate-700/50 border-slate-600 text-slate-300 hover:bg-slate-700'
+                        }`}
+                      >
+                        <span className={`w-8 h-8 rounded-xl flex items-center justify-center font-bold text-xs ${
+                          isSelected ? 'bg-indigo-600 text-white' : 'bg-slate-600 text-slate-300'
+                        }`}>
+                          {String.fromCharCode(65 + idx)}
+                        </span>
+                        <span className="text-sm font-medium flex-1">{opt}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
 
-                <button
-                  onClick={() => setCurrentIndex(prev => Math.min(examQuestions.length - 1, prev + 1))}
-                  disabled={currentIndex === examQuestions.length - 1}
-                  className="flex items-center space-x-1 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white rounded-xl text-xs font-semibold shadow transition-all"
-                >
-                  <span>Selanjutnya</span>
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
+              {currentQuestion.type === 'true_false' && (
+                <div className="grid grid-cols-2 gap-4 pt-2">
+                  {[true, false].map((val, idx) => {
+                    const isSelected = answers[currentQuestion.id] === val;
+                    return (
+                      <button
+                        key={idx}
+                        onClick={() => handleAnswerChange(currentQuestion.id, val)}
+                        className={`p-4 rounded-2xl border text-center transition-all font-bold text-sm ${
+                          isSelected ? 'bg-indigo-600/30 border-indigo-500 text-white' : 'bg-slate-700/50 border-slate-600 text-slate-300'
+                        }`}
+                      >
+                        {val ? 'Benar (True)' : 'Salah (False)'}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
 
+              {(currentQuestion.type === 'short_answer' || currentQuestion.type === 'essay') && (
+                <div className="pt-2">
+                  <textarea
+                    rows={4}
+                    value={answers[currentQuestion.id] || ''}
+                    onChange={e => handleAnswerChange(currentQuestion.id, e.target.value)}
+                    placeholder="Tuliskan jawaban Anda di sini..."
+                    className="w-full p-4 bg-slate-900 border border-slate-600 rounded-2xl text-sm text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+              )}
             </div>
           ) : (
-            <div className="text-center py-12">
-              <p className="text-slate-500 text-sm">Tidak ada soal pada ujian ini.</p>
-            </div>
+            <div>Soal tidak tersedia.</div>
           )}
-        </div>
 
-        {/* Question Palette Sidebar */}
-        <div className="w-full md:w-80 bg-white border-l border-slate-200 p-6 flex flex-col justify-between overflow-y-auto">
-          <div className="space-y-4">
-            <h3 className="font-bold text-slate-900 text-sm">Daftar Nomor Soal</h3>
-            
-            <div className="grid grid-cols-5 gap-2">
-              {examQuestions.map((q, idx) => {
-                const isAnswered = answers[q.id] !== undefined && answers[q.id] !== '';
-                const isBookmarked = bookmarks[q.id];
-                const isCurrent = currentIndex === idx;
-
-                let btnBg = 'bg-slate-100 text-slate-700 border-slate-200';
-                if (isAnswered) btnBg = 'bg-emerald-600 text-white border-emerald-600';
-                if (isBookmarked) btnBg = 'bg-amber-500 text-white border-amber-500';
-                if (isCurrent) btnBg += ' ring-2 ring-indigo-600 ring-offset-2';
-
-                return (
-                  <button
-                    key={q.id}
-                    onClick={() => setCurrentIndex(idx)}
-                    className={`h-10 rounded-xl text-xs font-bold border transition-all flex items-center justify-center ${btnBg}`}
-                  >
-                    {idx + 1}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="pt-4 border-t border-slate-100 space-y-2 text-[11px] text-slate-500">
-              <div className="flex items-center space-x-2">
-                <div className="w-3 h-3 bg-emerald-600 rounded" />
-                <span>Sudah Dijawab</span>
-              </div>
-              <div className="flex items-center space-x-2">
-                <div className="w-3 h-3 bg-amber-500 rounded" />
-                <span>Ragu-ragu</span>
-              </div>
-              <div className="flex items-center space-x-2">
-                <div className="w-3 h-3 bg-slate-100 border border-slate-200 rounded" />
-                <span>Belum Dijawab</span>
-              </div>
-            </div>
-          </div>
-
-          <div className="pt-6">
+          {/* Navigation Footer */}
+          <div className="flex items-center justify-between pt-6 border-t border-slate-700">
             <button
-              onClick={() => {
-                if (window.confirm('Apakah Anda yakin ingin menyelesaikan dan mengumpulkan ujian?')) {
-                  handleSubmitExam(false);
-                }
-              }}
-              className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-md transition-all flex items-center justify-center space-x-2"
+              onClick={() => setCurrentIndex(prev => Math.max(0, prev - 1))}
+              disabled={currentIndex === 0}
+              className="flex items-center space-x-1 px-4 py-2 bg-slate-700 hover:bg-slate-600 disabled:opacity-40 text-slate-200 rounded-xl text-xs font-bold"
             >
-              <Send className="w-4 h-4" />
-              <span>Selesai & Kumpulkan Ujian</span>
+              <ChevronLeft className="w-4 h-4" />
+              <span>Sebelumnya</span>
+            </button>
+
+            <button
+              onClick={() => setCurrentIndex(prev => Math.min(examQuestions.length - 1, prev + 1))}
+              disabled={currentIndex === examQuestions.length - 1}
+              className="flex items-center space-x-1 px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold"
+            >
+              <span>Berikutnya</span>
+              <ChevronRight className="w-4 h-4" />
             </button>
           </div>
         </div>
 
-      </div>
+        {/* Question Navigator Sidebar */}
+        <div className="bg-slate-800/90 border border-slate-700 rounded-3xl p-6 space-y-4 shadow-xl flex flex-col">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">Navigasi Nomor Soal</h3>
 
+          <div className="grid grid-cols-5 gap-2 overflow-y-auto max-h-[60vh] p-1">
+            {examQuestions.map((q, i) => {
+              const isAnswered = answers[q.id] !== undefined && answers[q.id] !== '';
+              const isBookmarked = bookmarks[q.id];
+              const isCurrent = currentIndex === i;
+
+              let btnBg = 'bg-slate-700 text-slate-300 border-slate-600';
+              if (isAnswered) btnBg = 'bg-emerald-600/30 border-emerald-500 text-emerald-300';
+              if (isBookmarked) btnBg = 'bg-amber-500/30 border-amber-500 text-amber-300';
+              if (isCurrent) btnBg += ' ring-2 ring-indigo-400';
+
+              return (
+                <button
+                  key={q.id}
+                  onClick={() => setCurrentIndex(i)}
+                  className={`h-10 rounded-xl border text-xs font-bold transition-all flex items-center justify-center ${btnBg}`}
+                >
+                  {i + 1}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="space-y-2 pt-4 border-t border-slate-700 text-[11px] text-slate-400">
+            <div className="flex items-center space-x-2">
+              <span className="w-3 h-3 rounded bg-emerald-600/40 border border-emerald-500" />
+              <span>Sudah Dijawab</span>
+            </div>
+            <div className="flex items-center space-x-2">
+              <span className="w-3 h-3 rounded bg-amber-500/40 border border-amber-500" />
+              <span>Ragu-ragu</span>
+            </div>
+            <div className="flex items-center space-x-2">
+              <span className="w-3 h-3 rounded bg-slate-700 border border-slate-600" />
+              <span>Belum Dijawab</span>
+            </div>
+          </div>
+        </div>
+
+      </div>
     </div>
   );
 };
