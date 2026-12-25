@@ -226,6 +226,91 @@ export const QuestionBankView: React.FC<QuestionBankViewProps> = ({
     setEditingQuestion(null);
   };
 
+  const uploadFileAndGetUrl = async (file: File): Promise<string> => {
+    return new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = async (ev) => {
+        const dataUrl = ev.target?.result as string;
+        if (!dataUrl) { resolve(''); return; }
+        try {
+          const res = await fetch('/api/upload', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ image: dataUrl }),
+          });
+          const data = await res.json();
+          if (data.success && data.url) {
+            resolve(data.url);
+          } else {
+            resolve(dataUrl);
+          }
+        } catch {
+          resolve(dataUrl);
+        }
+      };
+      reader.readAsDataURL(file);
+    });
+  };
+
+  const handleBulkImageFilesUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+
+    const fileList = Array.from(files);
+    const updated = [...parsedPreviewQuestions];
+    if (updated.length === 0) {
+      alert('Lakukan "Parse / Pratinjau Soal" terlebih dahulu sebelum mengunggah gambar pendukung.');
+      return;
+    }
+
+    for (const file of fileList) {
+      const fileName = file.name.toLowerCase();
+      const numMatch = fileName.match(/^(\d+)/);
+      if (!numMatch) continue;
+      const qNum = parseInt(numMatch[1], 10) - 1;
+      if (qNum < 0 || qNum >= updated.length) continue;
+
+      const url = await uploadFileAndGetUrl(file);
+      if (!url) continue;
+
+      if (fileName.includes('-a.') || fileName.includes('_a.') || fileName.includes('a.')) {
+        updated[qNum].photoOptionCropUrls = updated[qNum].photoOptionCropUrls || ['', '', '', '', ''];
+        updated[qNum].photoOptionCropUrls[0] = url;
+      } else if (fileName.includes('-b.') || fileName.includes('_b.') || fileName.includes('b.')) {
+        updated[qNum].photoOptionCropUrls = updated[qNum].photoOptionCropUrls || ['', '', '', '', ''];
+        updated[qNum].photoOptionCropUrls[1] = url;
+      } else if (fileName.includes('-c.') || fileName.includes('_c.') || fileName.includes('c.')) {
+        updated[qNum].photoOptionCropUrls = updated[qNum].photoOptionCropUrls || ['', '', '', '', ''];
+        updated[qNum].photoOptionCropUrls[2] = url;
+      } else if (fileName.includes('-d.') || fileName.includes('_d.') || fileName.includes('d.')) {
+        updated[qNum].photoOptionCropUrls = updated[qNum].photoOptionCropUrls || ['', '', '', '', ''];
+        updated[qNum].photoOptionCropUrls[3] = url;
+      } else if (fileName.includes('-e.') || fileName.includes('_e.') || fileName.includes('e.')) {
+        updated[qNum].photoOptionCropUrls = updated[qNum].photoOptionCropUrls || ['', '', '', '', ''];
+        updated[qNum].photoOptionCropUrls[4] = url;
+      } else if (fileName.includes('-matrix') || fileName.includes('_matrix')) {
+        updated[qNum].matrixImageUrl = url;
+        updated[qNum].isMatrix = true;
+      } else if (fileName.includes('-m')) {
+        const mMatch = fileName.match(/-m(\d)/);
+        if (mMatch) {
+          const mIdx = parseInt(mMatch[1], 10) - 1;
+          updated[qNum].isMatrix = true;
+          updated[qNum].matrixCells = updated[qNum].matrixCells || Array(9).fill('');
+          if (mIdx >= 0 && mIdx < updated[qNum].matrixCells!.length) {
+            updated[qNum].matrixCells![mIdx] = url;
+          }
+        }
+      } else {
+        updated[qNum].type = 'photo_question';
+        updated[qNum].photoQuestionUrl = url;
+      }
+    }
+
+    setParsedPreviewQuestions(updated);
+    alert(`Berhasil memetakan gambar ke soal-soal di pratinjau.`);
+  };
+
   const handleParseBulkText = () => {
     if (!bulkText.trim()) {
       setParseError('Teks atau file kosong. Masukkan teks soal terlebih dahulu.');
@@ -253,6 +338,7 @@ export const QuestionBankView: React.FC<QuestionBankViewProps> = ({
         let needsReview = false;
 
         let parsingOptions = false;
+        let tkpScores = { A: 5, B: 4, C: 3, D: 2, E: 1 };
 
         for (let i = 0; i < lines.length; i++) {
           const line = lines[i];
@@ -265,6 +351,21 @@ export const QuestionBankView: React.FC<QuestionBankViewProps> = ({
           if (/^(poin|nilai|bobot|points)[:\s]/i.test(line)) {
             const val = parseInt(line.replace(/^(poin|nilai|bobot|points)[:\s]+/i, '').trim());
             if (!isNaN(val)) points = val;
+            continue;
+          }
+          if (/^(tkp|skor|bobot)[:\s]/i.test(line) || /A[:\s]\d+.*B[:\s]\d+/i.test(line)) {
+            const matches = line.matchAll(/([A-Ea-e])[:\s\.]+(\d)/g);
+            const scoreObj: any = { A: 5, B: 4, C: 3, D: 2, E: 1 };
+            let foundAny = false;
+            for (const m of matches) {
+              const letter = m[1].toUpperCase() as 'A' | 'B' | 'C' | 'D' | 'E';
+              const sVal = parseInt(m[2]);
+              if (sVal >= 1 && sVal <= 5) {
+                scoreObj[letter] = sVal;
+                foundAny = true;
+              }
+            }
+            if (foundAny) tkpScores = scoreObj;
             continue;
           }
           if (/^(pembahasan|penjelasan|explanation)[:\s]/i.test(line)) {
@@ -318,7 +419,7 @@ export const QuestionBankView: React.FC<QuestionBankViewProps> = ({
           correctAnswer = lower.includes('benar') || lower.includes('true') || lower === 'b' || lower === 't';
         }
 
-        if (!correctAnswer && qType !== 'essay') {
+        if (!correctAnswer && qType !== 'essay' && bulkSubtest !== 'TKP') {
           needsReview = true;
           correctAnswer = '';
         }
@@ -327,17 +428,18 @@ export const QuestionBankView: React.FC<QuestionBankViewProps> = ({
           id: `bulk-${Date.now()}-${idx}`,
           category: bulkCategory || 'SKD CPNS',
           difficulty: bulkDifficulty,
-          type: qType,
+          type: bulkSubtest === 'TKP' ? 'multiple_choice' : qType,
           text: qText || `Soal ${idx + 1}`,
-          options: qType === 'multiple_choice' ? (options.length > 0 ? options : ['Opsi 1', 'Opsi 2', 'Opsi 3', 'Opsi 4']) : undefined,
-          correctAnswer,
+          options: (bulkSubtest === 'TKP' || qType === 'multiple_choice') ? (options.length > 0 ? options : ['Opsi A', 'Opsi B', 'Opsi C', 'Opsi D', 'Opsi E']) : undefined,
+          correctAnswer: bulkSubtest === 'TKP' ? 'TKP' : correctAnswer,
           explanation: explanation || 'Dibuat via parser bulk.',
           points,
           track: bulkTrack,
           subtest: bulkSubtest,
           formation: bulkFormation,
           optionScores: [5, 4, 3, 2, 1],
-          needsReview,
+          tkpScores: bulkSubtest === 'TKP' ? tkpScores : undefined,
+          needsReview: bulkSubtest === 'TKP' ? false : needsReview,
         });
       });
 
@@ -1226,6 +1328,28 @@ export const QuestionBankView: React.FC<QuestionBankViewProps> = ({
                       value={bulkDefaultPoints}
                       onChange={e => setBulkDefaultPoints(Number(e.target.value))}
                       className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-4 bg-slate-50 p-4 rounded-2xl border border-slate-200">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Upload File Teks / JSON / CSV</label>
+                    <input
+                      type="file"
+                      accept=".txt,.json,.csv,.md"
+                      onChange={handleFileUpload}
+                      className="text-xs text-slate-600 file:mr-2 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-indigo-600 file:text-white hover:file:bg-indigo-700 cursor-pointer"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Upload Banyak Gambar Figural / Matriks (Multi-file)</label>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      onChange={handleBulkImageFilesUpload}
+                      className="text-xs text-slate-600 file:mr-2 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-purple-600 file:text-white hover:file:bg-purple-700 cursor-pointer"
                     />
                   </div>
                 </div>
